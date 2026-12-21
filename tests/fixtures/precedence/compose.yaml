@@ -1,0 +1,23 @@
+services:
+  app:
+    image: example.invalid/trace-fixture:never-run
+    env_file:
+      - base.env
+      - overrides.env
+    environment:
+      FROM_DEFAULTS: "${CET_INPUT}"
+      SHELL_BEATS_FILE: "${CET_SWITCH}"
+      BLANK_BEATS_FILE: ""
+      MISSING_REFERENCE: "${CET_ABSENT}"
+      DIRECT: spec-marker-do-not-print
+      PASS_THROUGH:
+      NOT_FORWARDED:
+      DEFAULT_EMPTY: "${CET_EMPTY:-fallback-marker-do-not-print}"
+      DEFAULT_NONCOLON: "${CET_EMPTY-fallback-marker-do-not-print}"
+      ESCAPED: "$$CET_ABSENT"
+  sequence:
+    image: example.invalid/trace-fixture:never-run
+    environment:
+      - DIRECT=sequence-marker-do-not-print
+      - PASS_THROUGH
+      - BLANK_BEATS_FILE=

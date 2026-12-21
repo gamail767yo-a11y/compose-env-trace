@@ -1,0 +1,9 @@
+services:
+  app:
+    image: example.invalid/trace:never-run
+    env_file:
+      - local.env
+    environment:
+      CHANGE: ""
+      UNSET:
+      OVERLAY_ONLY: overlay-private-canary-local-only

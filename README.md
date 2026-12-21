@@ -1,0 +1,168 @@
+# Compose Env Trace
+
+[![Rust CLI](https://img.shields.io/badge/Rust-CLI-925333)](https://www.rust-lang.org/) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+**Find the line that made a Docker Compose environment variable empty, without printing its value.** Run `compose-env-trace web DB_HOST` to trace one key for one service. Check several keys in CI or compare redacted snapshots captured on different machines. No containers start, and no Docker daemon is required.
+
+## An empty variable that looks correctly configured
+
+Your `service.env` sets `DB_HOST`. Yet the container gets an empty string. Those facts can both be true:
+
+```yaml
+services:
+  web:
+    image: busybox:1.36
+    env_file: service.env
+    environment:
+      DB_HOST: ${DB_HOST}
+```
+
+Compose looks up the placeholder **before** assembling the service environment. A service's `env_file:` supplies container variables; it is not a source for interpolation in the YAML. If neither the shell nor a project env file provides `DB_HOST`, the placeholder above becomes empty. The explicit `environment:` entry then overrides the nonempty entry from `service.env`.
+
+The trace answers two different questions: **where did the placeholder come from?** And **which assignment won for the container?** Unlike a dump of the resolved configuration, the report is meant to answer *why* and leaves the contents of the variable out.
+
+## Try it
+
+Install from a source checkout with Rust 1.85 or newer and Cargo:
+
+```sh
+cargo install --locked --path .
+cd examples/empty-override
+env -u DB_HOST compose-env-trace web DB_HOST --env-file project.env
+```
+
+The trace identifies the two lines that matter:
+
+```text
+web.DB_HOST: empty
+
+Container environment:
+  selected: service environment at compose.yaml:6 (empty)
+  shadowed: service env_file at service.env:1 (nonempty)
+
+Interpolation and inherited values:
+  DB_HOST: not set (missing, value)
+```
+
+These demo files contain no credentials. Change the input without editing either file:
+
+```sh
+DB_HOST=demo-host compose-env-trace web DB_HOST --env-file project.env --format json
+```
+
+Now the state is **nonempty**: the shell supplied the placeholder, but the service assignment at line 6 is still the one that wins. The report does not print `demo-host`. If you intended the service env file alone to provide the key, remove that redundant `environment:` assignment from your own configuration.
+
+## Trace an empty override across two Compose files
+
+The [overlay example](examples/compose-overlays/) starts with a nonempty `web.DB_HOST` in the base file. A CI overlay replaces it with `${CI_DB_HOST}`. Run from `examples/compose-overlays`:
+
+```sh
+env -u CI_DB_HOST compose-env-trace web DB_HOST -f compose.yaml
+env -u CI_DB_HOST compose-env-trace web DB_HOST -f compose.yaml -f overrides/compose.ci.yaml
+```
+
+The base alone reports **nonempty**. With both files, the trace reports **empty** and points to `overrides/compose.ci.yaml:4`. The overlay was interpolated before merging, so its empty assignment wins over the earlier nonempty one. Keys omitted by the overlay are retained from the base.
+
+Repeat `-f` in the order you use for `docker compose`, base first. The command does not look for implicit override files. The first Compose file sets the base directory: both service env files in this example sit next to `compose.yaml`, even though the overlay is in a subdirectory. Trace `web DEMO_MODE` with both files to see `ci.env:1` take precedence over `base.env:1`. [Docker's merge guide](https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/) explains that path rule; [the Compose interpolation reference](https://docs.docker.com/reference/compose-file/interpolation/) explains why each file is interpolated before merging.
+
+To catch this in CI, use the same file order with `check`. This example exits **1** because `web.DB_HOST` is empty:
+
+```sh
+env -u CI_DB_HOST compose-env-trace check policy.json -f compose.yaml -f overrides/compose.ci.yaml
+```
+
+## Compare two sets of interpolation inputs
+
+Use the same ordered Compose files, service, key, and shell on both sides:
+
+```sh
+env -u DB_HOST compose-env-trace web DB_HOST --env-file project.env --compare-env-file project-present.env
+```
+
+In this example the final state changes from **empty** to **nonempty**. The service assignment at `compose.yaml:6` still wins on both sides. What changes is the input for its placeholder: missing on the left and supplied by `project-present.env:2` on the right. When both states are nonempty, a changed origin can still be reported; no conclusion is drawn about whether the values match.
+
+The left side uses the ordered `--env-file` arguments (or the project's default `.env` when none are supplied). The right side uses only the ordered `--compare-env-file` arguments. A shell variable can take precedence on both sides; `env -u DB_HOST` deliberately removes it from this example.
+
+## Gate a single key in CI
+
+Run this from the same example directory. The first command exits **0**. The second still prints the trace but exits **1**: the service would receive an empty value.
+
+```sh
+env -u DB_HOST compose-env-trace web DB_HOST --env-file project-present.env --expect nonempty
+env -u DB_HOST compose-env-trace web DB_HOST --env-file project.env --expect nonempty
+```
+
+Compose already supports [required interpolation with `${VAR:?message}`](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/#interpolation-syntax). Use that when you can make the placeholder itself mandatory in the manifest. Use `--expect` or `check` when CI must check the **resolved service assignment**, including a value supplied by `env_file` or a pass-through key, without editing the manifest.
+
+## Check a policy in CI
+
+Run from `examples/empty-override`, using the provided [policy.json](examples/empty-override/policy.json):
+
+```sh
+env -u DB_HOST compose-env-trace check policy.json --env-file project-present.env
+env -u DB_HOST compose-env-trace check policy.json --env-file project.env --format json
+```
+
+This policy requires `web.DB_HOST` to be nonempty and `web.OPTIONAL_LABEL` to be absent. A policy is a JSON object with `schema_version: 1` and a `checks` array; each check names a `service`, a `key`, and an `expect` state (`missing`, `empty`, or `nonempty`). A policy can list 1–128 distinct service/key pairs and be up to 64 KiB.
+
+The first run exits **0**. The second reports one passed and one failed check and exits **1**, while retaining the trace that explains the empty override. A malformed policy or an error evaluating a check exits **2**. For automated reports use `--format json`; the `summary` object separates `passed`, `failed`, and `errors` so a broken configuration is not mistaken for an ordinary mismatch.
+
+## Diff saved traces from separate runs
+
+Use separate invocations to capture the shell and configuration each environment actually used. This example shows the process with local synthetic inputs and saves the snapshots in a temporary directory:
+
+```sh
+snapshots=$(mktemp -d)
+env -u DB_HOST compose-env-trace web DB_HOST --env-file project.env \
+  --format json > "$snapshots/before.json"
+env -u DB_HOST compose-env-trace web DB_HOST --env-file project-present.env \
+  --format json > "$snapshots/after.json"
+compose-env-trace diff "$snapshots/before.json" "$snapshots/after.json"
+```
+
+Or run `compose-env-trace diff before.json after.json` from the example directory to use the committed synthetic snapshots. Either way, `diff` runs offline: it reads the two **single-trace JSON reports** for the same service and key without opening their Compose or env files. It compares the recorded states and source metadata, ignoring fields outside the public trace format. An unchanged report does not mean the underlying values are equal.
+
+A valid comparison exits **0** by default, even if metadata changed. Add `--fail-on-change` to exit **1** when a difference is found. Invalid inputs (including a policy/comparison report or mismatched service/key pairs) exit **2**. Use `--format json` to read `before_state`, `after_state`, and the `changes` flags in CI.
+
+## Usage
+
+```text
+compose-env-trace SERVICE KEY [-f COMPOSE_FILE]... [--env-file FILE]...
+  [--compare-env-file FILE]... [--format text|json]
+compose-env-trace SERVICE KEY [-f COMPOSE_FILE]... [--env-file FILE]...
+  --expect missing|empty|nonempty [--format text|json]
+compose-env-trace check POLICY [-f COMPOSE_FILE]... [--env-file FILE]...
+  [--format text|json]
+compose-env-trace diff BEFORE AFTER [--fail-on-change] [--format text|json]
+```
+
+- The default is `./compose.yaml`. Repeat `-f` up to 16 times to trace layered configuration. Without explicit interpolation files, the tool reads `.env` beside the first Compose file; it does not read an unrelated `.env` from the caller's directory.
+- Relative `--env-file` and `--compare-env-file` paths are resolved from the working directory. Relative service `env_file` paths are resolved from the first Compose file's directory, including those declared by later layers. Following Docker Compose 5.8.1, distinct `env_file` paths append; a repeated literal path uses its latest definition but keeps its original position.
+- Use `--env-file` to select interpolation inputs, not a service env file. If repeated, the later file takes precedence over earlier files; the shell takes precedence over the files.
+- Use `--format json` for automation. Comparison JSON contains `before`, `after`, and `changes`. An assertion adds `expectation.matched`. The states are `missing`, `empty`, and `nonempty`. **Missing is not empty**: an empty assignment can replace an earlier nonempty value.
+- `docker compose config` remains the reference for rendering your whole Compose project. Env Trace reads a supported subset locally and tracks assignment origins; it does not query a running container.
+
+## Scope and privacy
+
+| Traced | Not traced |
+| --- | --- |
+| A named key on a service across explicitly ordered local Compose files | Implicit override discovery, `include`, `extends`, or the `!reset` / `!override` YAML tags |
+| Project interpolation inputs, service `env_file` entries and explicit `environment` assignments | Image `ENV`, `docker compose run -e`, or variables changed by the program at runtime |
+| Assignment order, source locations and empty/nonempty/missing state | Raw values, decoded credentials or a dump of the process environment |
+
+Compose and env inputs must be regular UTF-8 files of at most 4 MiB each. Service `env_file` paths must be local and static. Bare keys are supported in the service's YAML `environment`, not as standalone lines in a dotenv file. Automatic `COMPOSE_FILE` / `COMPOSE_ENV_FILES` switching, implicit `COMPOSE_PROJECT_NAME` lookup, and YAML merge keys are outside this release's scope.
+
+The CLI uses **0** for success, **1** for an unmet expectation or an explicitly gated diff, and **2** for invalid or unsupported input. An unsupported project is not evidence that a key is missing: treat diagnostics separately from a successful trace.
+
+The report omits values, **not metadata**: service names, variable names, filenames and line numbers can identify a project. Review these before sharing a trace. Files inside the base project are identified by relative names; a file outside it is normally identified by basename rather than by absolute path, so two external files with the same basename can have indistinguishable labels.
+
+**Further reading:** [Docker: interpolation](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/) · [Docker: environment precedence](https://docs.docker.com/compose/how-tos/environment-variables/envvars-precedence/) · [docker compose config](https://docs.docker.com/reference/cli/docker/compose/config/)
+
+## Cases behind the examples
+
+- [Docker forum #146510](https://forums.docker.com/t/env-file-flag-not-working/146510) and [#144579](https://forums.docker.com/t/inconsistent-handling-of-environment-variables/144579) illustrate why a CLI interpolation file and a service `env_file` are easy to confuse.
+- [Compose #10551](https://github.com/docker/compose/issues/10551) illustrates how a bare key can be silently absent; [#4493](https://github.com/docker/compose/issues/4493) records discussion of requiring inputs. These are examples of configuration problems, not bugs the CLI claims to fix in Compose.
+
+## Contribute
+
+A small synthetic Compose file that behaves differently under Docker is a useful bug report. See [CONTRIBUTING.md](CONTRIBUTING.md) for the test commands and [ROADMAP.md](ROADMAP.md) for three scoped issues, or [CHANGELOG.md](CHANGELOG.md) for release notes. Released under the [MIT license](LICENSE).

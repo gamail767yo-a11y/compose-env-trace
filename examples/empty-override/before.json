@@ -1,0 +1,32 @@
+{
+  "key": "DB_HOST",
+  "schema_version": 1,
+  "service": "web",
+  "stages": {
+    "container": [
+      {
+        "file": "compose.yaml",
+        "line": 6,
+        "selected": true,
+        "source": "environment",
+        "state": "empty"
+      },
+      {
+        "file": "service.env",
+        "line": 1,
+        "selected": false,
+        "source": "service-env-file",
+        "state": "nonempty"
+      }
+    ],
+    "interpolation": [
+      {
+        "branch": "value",
+        "key": "DB_HOST",
+        "source": "unset",
+        "state": "missing"
+      }
+    ]
+  },
+  "state": "empty"
+}

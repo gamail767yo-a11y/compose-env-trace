@@ -1,0 +1,28 @@
+name: Verify
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      CET_REQUIRE_DOCKER_COMPOSE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install stable Rust and checks
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - name: Require real Compose for the parity suite
+        run: docker compose version
+      - name: Check formatting
+        run: cargo +stable fmt --all -- --check
+      - name: Lint
+        run: cargo +stable clippy --locked --all-targets -- -D warnings
+      - name: Run tests, including Docker Compose parity (no containers)
+        run: cargo +stable test --locked --all-targets
+      - name: Build release binary
+        run: cargo +stable build --release --locked
+      - name: Verify the source package (no publishing)
+        run: cargo +stable package --locked

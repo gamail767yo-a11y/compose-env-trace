@@ -1,0 +1,5 @@
+services:
+  web:
+    environment:
+      DB_HOST: ${CI_DB_HOST}
+    env_file: ci.env

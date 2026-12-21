@@ -1,0 +1,11 @@
+services:
+  app:
+    image: example.invalid/trace:never-run
+    env_file:
+      - base.env
+    environment:
+      - BASE_ONLY=overlay-private-canary-base-only
+      - CHANGE=overlay-private-canary-base
+      - UNSET=overlay-private-canary-shadowed
+  unrelated:
+    image: example.invalid/trace:never-run

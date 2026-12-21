@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "checks": [
+    {"service": "web", "key": "DB_HOST", "expect": "nonempty"},
+    {"service": "web", "key": "OPTIONAL_LABEL", "expect": "missing"}
+  ]
+}

@@ -1,0 +1,5 @@
+services:
+  unrelated:
+    image: example.invalid/trace:never-run
+    environment:
+      IGNORE: overlay-private-canary-unrelated

@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "checks": [
+    {"service":"app","key":"CHANGE","expect":"empty"},
+    {"service":"app","key":"BASE_ONLY","expect":"nonempty"},
+    {"service":"app","key":"UNSET","expect":"missing"}
+  ]
+}

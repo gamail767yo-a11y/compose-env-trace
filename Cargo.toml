@@ -1,0 +1,16 @@
+[package]
+name = "compose-env-trace"
+version = "0.3.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Explain Docker Compose environment precedence without printing values"
+license = "MIT"
+readme = "README.md"
+keywords = ["docker", "compose", "dotenv", "cli"]
+categories = ["command-line-utilities", "development-tools"]
+exclude = ["/docs/application-draft.md", "/.github"]
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+yaml-rust2 = "0.10"
