@@ -1,12 +1,12 @@
 # Compose Env Trace
 
-[![Rust CLI](https://img.shields.io/badge/Rust-CLI-925333)](https://www.rust-lang.org/) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Rust CLI](https://img.shields.io/badge/Rust-CLI-925333)](https://www.rust-lang.org/) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Verify](https://github.com/gamail767yo-a11y/compose-env-trace/actions/workflows/ci.yml/badge.svg)](https://github.com/gamail767yo-a11y/compose-env-trace/actions/workflows/ci.yml)
 
-**Find the line that made a Docker Compose environment variable empty, without printing its value.** Run `compose-env-trace web DB_HOST` to trace one key for one service. Check several keys in CI or compare redacted snapshots captured on different machines. No containers start, and no Docker daemon is required.
+**Find the line that made a Docker Compose environment variable empty, without printing its value.** Trace the winning assignment and the assignments it overrides, check expectations in CI, or compare redacted reports across machines. No containers start, and no Docker daemon is required.
 
-## An empty variable that looks correctly configured
+## See the problem and the fix
 
-Your `service.env` sets `DB_HOST`. Yet the container gets an empty string. Those facts can both be true:
+Your `service.env` contains a nonempty `DB_HOST`, but `compose.yaml` also contains:
 
 ```yaml
 services:
@@ -17,21 +17,7 @@ services:
       DB_HOST: ${DB_HOST}
 ```
 
-Compose looks up the placeholder **before** assembling the service environment. A service's `env_file:` supplies container variables; it is not a source for interpolation in the YAML. If neither the shell nor a project env file provides `DB_HOST`, the placeholder above becomes empty. The explicit `environment:` entry then overrides the nonempty entry from `service.env`.
-
-The trace answers two different questions: **where did the placeholder come from?** And **which assignment won for the container?** Unlike a dump of the resolved configuration, the report is meant to answer *why* and leaves the contents of the variable out.
-
-## Try it
-
-Install from a source checkout with Rust 1.85 or newer and Cargo:
-
-```sh
-cargo install --locked --path .
-cd examples/empty-override
-env -u DB_HOST compose-env-trace web DB_HOST --env-file project.env
-```
-
-The trace identifies the two lines that matter:
+**Before:** When the shell and project interpolation file omit `DB_HOST`, Compose resolves the YAML placeholder to an empty string. That explicit assignment overrides the populated service env file.
 
 ```text
 web.DB_HOST: empty
@@ -44,13 +30,45 @@ Interpolation and inherited values:
   DB_HOST: not set (missing, value)
 ```
 
-These demo files contain no credentials. Change the input without editing either file:
+**After:** Supply the interpolation input in `project-present.env`. The final state becomes nonempty, and the trace explains why:
 
-```sh
-DB_HOST=demo-host compose-env-trace web DB_HOST --env-file project.env --format json
+```text
+web.DB_HOST: nonempty
+
+Container environment:
+  selected: service environment at compose.yaml:6 (nonempty)
+  shadowed: service env_file at service.env:1 (nonempty)
+
+Interpolation and inherited values:
+  DB_HOST: --env-file at project-present.env:2 (nonempty, value)
 ```
 
-Now the state is **nonempty**: the shell supplied the placeholder, but the service assignment at line 6 is still the one that wins. The report does not print `demo-host`. If you intended the service env file alone to provide the key, remove that redundant `environment:` assignment from your own configuration.
+The output omits both actual values. See the committed [before](examples/empty-override/before.json) and [after](examples/empty-override/after.json) JSON snapshots. If you want the service env file alone to provide the key, remove the redundant YAML `environment:` assignment in your own file.
+
+## Quickstart (no Docker needed)
+
+With Git, Rust 1.85+ and Cargo, run these commands in a POSIX shell:
+
+```sh
+git clone --branch v0.3.0 https://github.com/gamail767yo-a11y/compose-env-trace.git
+cd compose-env-trace
+cargo install --locked --path .
+cd examples/empty-override
+
+# Before: missing interpolation input overrides the service env file.
+env -u DB_HOST compose-env-trace web DB_HOST --env-file project.env
+
+# After: the placeholder is supplied by the project interpolation file.
+env -u DB_HOST compose-env-trace web DB_HOST --env-file project-present.env
+
+# Gate the final service state in CI (after exits 0; before exits 1).
+env -u DB_HOST compose-env-trace web DB_HOST --env-file project-present.env --expect nonempty
+env -u DB_HOST compose-env-trace web DB_HOST --env-file project.env --expect nonempty
+```
+
+All demo files use dummy data. `cargo install` puts the executable in Cargo's bin directory (normally `~/.cargo/bin`); make sure it is on your PATH. To use the tool in your project, run `compose-env-trace SERVICE KEY -f compose.yaml` from your project's working directory.
+
+**Supported scope:** explicitly ordered local Compose files, project and service env files, shell interpolation, and service `environment` assignments. It does not evaluate image `ENV`, runtime overrides, implicit Compose overlays, `include`, `extends`, or YAML reset/replacement tags. Reports omit values but can include filenames and variable names. See [Scope and privacy](#scope-and-privacy) before relying on results or sharing reports. Use `docker compose config` as the full Compose rendering reference.
 
 ## Trace an empty override across two Compose files
 
