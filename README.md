@@ -8,6 +8,8 @@
 
 **[Try the no-install demo](https://gamail767yo-a11y.github.io/compose-env-trace/)** · **[Download v0.3.0 (Linux x86-64)](https://github.com/gamail767yo-a11y/compose-env-trace/releases/tag/v0.3.0)** · [Build from source](#quickstart-no-docker-needed)
 
+[Worked example: A populated service file, an empty container setting](docs/field-note.md)
+
 ## See the problem and the fix
 
 Your `service.env` contains a nonempty `DB_HOST`, but `compose.yaml` also contains:
