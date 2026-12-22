@@ -68,6 +68,8 @@ env -u DB_HOST compose-env-trace web DB_HOST --env-file project.env --expect non
 
 All demo files use dummy data. `cargo install` puts the executable in Cargo's bin directory (normally `~/.cargo/bin`); make sure it is on your PATH. To use the tool in your project, run `compose-env-trace SERVICE KEY -f compose.yaml` from your project's working directory.
 
+**Linux binary:** Successful push runs on `main` publish a tested Ubuntu Linux x86_64 archive and SHA-256 checksum under [Actions → Verify](https://github.com/gamail767yo-a11y/compose-env-trace/actions/workflows/ci.yml). Open a successful run and look under Artifacts. GitHub may require sign-in; artifacts expire after 30 days. This is a CI build, not a permanent release. Other platforms should build from source.
+
 **Supported scope:** explicitly ordered local Compose files, project and service env files, shell interpolation, and service `environment` assignments. It does not evaluate image `ENV`, runtime overrides, implicit Compose overlays, `include`, `extends`, or YAML reset/replacement tags. Reports omit values but can include filenames and variable names. See [Scope and privacy](#scope-and-privacy) before relying on results or sharing reports. Use `docker compose config` as the full Compose rendering reference.
 
 ## Trace an empty override across two Compose files
