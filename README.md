@@ -4,6 +4,8 @@
 
 **Find the line that made a Docker Compose environment variable empty, without printing its value.** Trace the winning assignment and the assignments it overrides, check expectations in CI, or compare redacted reports across machines. No containers start, and no Docker daemon is required.
 
+**[Try the no-install demo](https://gamail767yo-a11y.github.io/compose-env-trace/)** · **[Download v0.3.0 (Linux x86-64)](https://github.com/gamail767yo-a11y/compose-env-trace/releases/tag/v0.3.0)** · [Build from source](#quickstart-no-docker-needed)
+
 ## See the problem and the fix
 
 Your `service.env` contains a nonempty `DB_HOST`, but `compose.yaml` also contains:
@@ -68,7 +70,16 @@ env -u DB_HOST compose-env-trace web DB_HOST --env-file project.env --expect non
 
 All demo files use dummy data. `cargo install` puts the executable in Cargo's bin directory (normally `~/.cargo/bin`); make sure it is on your PATH. To use the tool in your project, run `compose-env-trace SERVICE KEY -f compose.yaml` from your project's working directory.
 
-**Linux binary:** Successful push runs on `main` publish a tested Ubuntu Linux x86_64 archive and SHA-256 checksum under [Actions → Verify](https://github.com/gamail767yo-a11y/compose-env-trace/actions/workflows/ci.yml). Open a successful run and look under Artifacts. GitHub may require sign-in; artifacts expire after 30 days. This is a CI build, not a permanent release. Other platforms should build from source.
+**Prebuilt Linux binary (x86-64 only):** The [v0.3.0 release](https://github.com/gamail767yo-a11y/compose-env-trace/releases/tag/v0.3.0) includes the tested [Linux x86-64 archive](https://github.com/gamail767yo-a11y/compose-env-trace/releases/download/v0.3.0/compose-env-trace-0.3.0-linux-x86_64.tar.gz) and its [SHA-256 checksum file](https://github.com/gamail767yo-a11y/compose-env-trace/releases/download/v0.3.0/SHA256SUMS). Download both files into the same directory and run:
+
+```sh
+sha256sum -c SHA256SUMS && \
+  tar -xzf compose-env-trace-0.3.0-linux-x86_64.tar.gz && \
+  cd compose-env-trace-0.3.0-linux-x86_64 && \
+  ./compose-env-trace --version
+```
+
+This binary was built and smoke-tested on Ubuntu Linux x86-64. It is not a macOS, Windows, or ARM binary; use the tagged source installation above for other platforms.
 
 **Supported scope:** explicitly ordered local Compose files, project and service env files, shell interpolation, and service `environment` assignments. It does not evaluate image `ENV`, runtime overrides, implicit Compose overlays, `include`, `extends`, or YAML reset/replacement tags. Reports omit values but can include filenames and variable names. See [Scope and privacy](#scope-and-privacy) before relying on results or sharing reports. Use `docker compose config` as the full Compose rendering reference.
 
