@@ -8,8 +8,6 @@
 
 **[Try the no-install demo](https://gamail767yo-a11y.github.io/compose-env-trace/)** · **[Download v0.3.0 (Linux x86-64)](https://github.com/gamail767yo-a11y/compose-env-trace/releases/tag/v0.3.0)** · [Build from source](#quickstart-no-docker-needed)
 
-[Worked example: A populated service file, an empty container setting](docs/field-note.md)
-
 ## See the problem and the fix
 
 Your `service.env` contains a nonempty `DB_HOST`, but `compose.yaml` also contains:
@@ -50,6 +48,8 @@ Interpolation and inherited values:
 ```
 
 The output omits both actual values. See the committed [before](examples/empty-override/before.json) and [after](examples/empty-override/after.json) JSON snapshots. If you want the service env file alone to provide the key, remove the redundant YAML `environment:` assignment in your own file.
+
+[Worked example: A populated service file, an empty container setting](docs/field-note.md)
 
 ## Quickstart (no Docker needed)
 
