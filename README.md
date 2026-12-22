@@ -1,5 +1,7 @@
 # Compose Env Trace
 
+**[▶ Watch the 30-second video walkthrough (MP4)](https://github.com/gamail767yo-a11y/compose-env-trace/releases/download/v0.3.0/Compose-Env-Trace-V3.mp4)**
+
 [![Rust CLI](https://img.shields.io/badge/Rust-CLI-925333)](https://www.rust-lang.org/) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Verify](https://github.com/gamail767yo-a11y/compose-env-trace/actions/workflows/ci.yml/badge.svg)](https://github.com/gamail767yo-a11y/compose-env-trace/actions/workflows/ci.yml)
 
 **Find the line that made a Docker Compose environment variable empty, without printing its value.** Trace the winning assignment and the assignments it overrides, check expectations in CI, or compare redacted reports across machines. No containers start, and no Docker daemon is required.
