@@ -117,12 +117,46 @@ fn local(path: &Path) -> bool {
     })
 }
 
+// Local CI mode, set only by the explicit check-workspace subcommand.
+static READ_ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+pub fn confine_reads_to(root: &Path) -> Result<(), String> {
+    let root = fs::canonicalize(root).map_err(|_| "workspace is unavailable")?;
+    READ_ROOT
+        .set(root)
+        .map_err(|_| "workspace already set".into())
+}
+
+pub fn checked_path(path: &Path, optional: bool) -> Result<Option<PathBuf>, String> {
+    let Some(root) = READ_ROOT.get() else {
+        return Ok(Some(path.to_owned()));
+    };
+    let resolved = match fs::canonicalize(path) {
+        Ok(resolved) => resolved,
+        Err(error) if optional && error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err("input is unavailable in the workspace".into()),
+    };
+    let relative = resolved
+        .strip_prefix(root)
+        .map_err(|_| "input is outside the workspace")?;
+    if relative
+        .components()
+        .any(|c| c.as_os_str().eq_ignore_ascii_case(".git"))
+    {
+        return Err("Git metadata is not a configuration input".into());
+    }
+    Ok(Some(resolved))
+}
+
 fn read(path: &Path, base: &Path, required: bool) -> Result<Option<String>, String> {
     if !local(path) {
         return Err("only local regular files are supported".into());
     }
     let display = label(path, base);
-    match fs::metadata(path) {
+    let Some(path) = checked_path(path, !required)? else {
+        return Ok(None);
+    };
+    match fs::metadata(&path) {
         Err(e) if e.kind() == ErrorKind::NotFound && !required => return Ok(None),
         Err(_) => return Err(format!("cannot read source: {display}")),
         Ok(m) if !m.is_file() || m.len() > MAX_BYTES => {

@@ -8,6 +8,34 @@
 
 **[Try the no-install demo](https://gamail767yo-a11y.github.io/compose-env-trace/)** · **[Download v0.3.0 (Linux x86-64)](https://github.com/gamail767yo-a11y/compose-env-trace/releases/tag/v0.3.0)** · [Build from source](#quickstart-no-docker-needed)
 
+## Use as a GitHub Action
+
+After checking out your project, add `uses: gamail767yo-a11y/compose-env-trace@7ee37b0a3bc9fdee73ae7ca62eef611d5ab03175`. The defaults look for `compose.yaml` and a checked-in `compose-env-policy.json`. For example, to require a nonempty `DB_HOST`:
+
+```json
+{"schema_version":1,"checks":[{"service":"web","key":"DB_HOST","expect":"nonempty"}]}
+```
+
+```yaml
+name: Compose environment policy
+on: [pull_request, push]
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: { persist-credentials: false }
+      - uses: gamail767yo-a11y/compose-env-trace@7ee37b0a3bc9fdee73ae7ca62eef611d5ab03175
+```
+
+For overrides, set `with.compose-files` and optionally `with.env-files` to newline-separated repository-relative paths in precedence order; set `with.policy` to choose another policy file. The action builds only **its own** revision with the checked-in Cargo.lock. Requires Linux, Bash, Python 3 and stable Rust 1.85+; the first build downloads locked crates. No Docker installation, tokens or write permissions required.
+
+The action intentionally supplies **no runner environment** for Compose interpolation. Use a checked-in fixture with dummy values for CI. Policy, Compose and referenced env files must resolve inside the checkout and outside Git metadata; no caller scripts are run. Do not give the job secrets or use `pull_request_target`. It runs `check-workspace` and prints only a fixed verdict, without sending reports, filenames or environment values to logs or artifacts. A mismatch or configuration error fails the step. When the CLI runs, the action output `verdict` is one of `passed`, `expectation-mismatch`, `configuration-error`. Compare the actual trace locally with the normal CLI.
+
+Pin third-party actions to a **reviewed full commit SHA**, as in the example. Review later changes before updating the pin.
+
 ## See the problem and the fix
 
 Your `service.env` contains a nonempty `DB_HOST`, but `compose.yaml` also contains:

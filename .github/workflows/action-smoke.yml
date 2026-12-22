@@ -1,0 +1,27 @@
+name: Action smoke
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check a synthetic Compose policy through the composite action
+        id: gate
+        uses: ./
+        with:
+          policy: examples/empty-override/policy.json
+          compose-files: examples/empty-override/compose.yaml
+          env-files: examples/empty-override/project-present.env
+      - name: Verify the public output
+        env:
+          VERDICT: ${{ steps.gate.outputs.verdict }}
+        run: test "$VERDICT" = passed
+      - name: Exercise pass, mismatch, invalid input, and workspace boundaries
+        run: |
+          cargo +stable build --locked
+          python3 -I scripts/test_action.py target/debug/compose-env-trace
