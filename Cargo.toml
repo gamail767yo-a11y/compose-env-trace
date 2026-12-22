@@ -6,6 +6,7 @@ rust-version = "1.85"
 description = "Explain Docker Compose environment precedence without printing values"
 license = "MIT"
 readme = "README.md"
+repository = "https://github.com/gamail767yo-a11y/compose-env-trace"
 keywords = ["docker", "compose", "dotenv", "cli"]
 categories = ["command-line-utilities", "development-tools"]
 exclude = ["/docs/application-draft.md", "/.github"]
