@@ -77,6 +77,8 @@ Interpolation and inherited values:
 
 The output omits both actual values. See the committed [before](examples/empty-override/before.json) and [after](examples/empty-override/after.json) JSON snapshots. If you want the service env file alone to provide the key, remove the redundant YAML `environment:` assignment in your own file.
 
+[Worked example: A populated service file, an empty container setting](docs/field-note.md)
+
 ## Quickstart (no Docker needed)
 
 With Git, Rust 1.85+ and Cargo, install the tagged CLI in one command:
