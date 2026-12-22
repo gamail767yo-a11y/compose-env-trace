@@ -20,7 +20,7 @@ USAGE
   compose-env-trace SERVICE KEY [-f FILE]... [--env-file FILE]... [--format text|json]
   compose-env-trace trace SERVICE KEY [OPTIONS]
   compose-env-trace check POLICY [-f FILE]... [--env-file FILE]... [--format text|json]
-  compose-env-trace diff BEFORE AFTER [--fail-on-change] [--format text|json]
+  compose-env-trace check-workspace POLICY [CHECK OPTIONS] (confine reads to current directory)\n  compose-env-trace diff BEFORE AFTER [--fail-on-change] [--format text|json]
 
 OPTIONS
   -f, --file FILE     Local Compose file; repeat for ordered overrides
@@ -58,6 +58,7 @@ enum Request {
 enum Command {
     Single(Request),
     Check {
+        workspace_only: bool,
         policy: PathBuf,
         args: Args,
     },
@@ -76,7 +77,7 @@ fn command(args: Vec<String>) -> Result<Command, &'static str> {
     };
     match action.as_str() {
         "trace" => parse(args).map(Command::Single),
-        "check" => {
+        "check" | "check-workspace" => {
             let policy = args
                 .next()
                 .filter(|s| !s.is_empty())
@@ -96,6 +97,7 @@ fn command(args: Vec<String>) -> Result<Command, &'static str> {
                 return Err("check uses expected states from the policy; comparison flags apply only to trace");
             }
             Ok(Command::Check {
+                workspace_only: action == "check-workspace",
                 policy: policy.into(),
                 args,
             })
@@ -484,8 +486,15 @@ fn run() -> Result<ExitCode, String> {
     let mut exit = ExitCode::SUCCESS;
     let request = match command(args)? {
         Command::Single(request) => request,
-        Command::Check { policy: path, args } => {
+        Command::Check {
+            policy: path,
+            args,
+            workspace_only,
+        } => {
             let cwd = env::current_dir().map_err(|_| "could not identify working directory")?;
+            if workspace_only {
+                trace::confine_reads_to(&cwd)?;
+            }
             let files = compose_files(args.files);
             let report = policy::check_policy(&path, &files, &args.env_files, &shell_env(), &cwd)?;
             if args.json {

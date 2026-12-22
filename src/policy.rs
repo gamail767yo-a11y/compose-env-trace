@@ -84,7 +84,7 @@ fn read_policy(path: &Path, cwd: &Path) -> Result<Policy, String> {
     }) {
         return Err("policy must be a local regular file".into());
     }
-    let path = cwd.join(path);
+    let path = crate::trace::checked_path(&cwd.join(path), false)?.ok_or("missing policy")?;
     let meta = fs::metadata(&path).map_err(|_| "could not read policy file")?;
     if !meta.is_file() {
         return Err("policy must be a local regular file".into());

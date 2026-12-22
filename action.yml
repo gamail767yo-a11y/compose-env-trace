@@ -1,0 +1,48 @@
+name: 'Compose Env Trace Policy Gate'
+description: 'Check Compose variable states without printing their values.'
+branding:
+  icon: 'check-circle'
+  color: 'blue'
+inputs:
+  policy:
+    description: 'Path to a project-owned JSON policy.'
+    required: false
+    default: 'compose-env-policy.json'
+  compose-files:
+    description: 'Ordered repository-relative paths, one per line.'
+    required: false
+    default: 'compose.yaml'
+  env-files:
+    description: 'Optional interpolation files, one repository-relative path per line.'
+    required: false
+    default: ''
+outputs:
+  verdict:
+    description: 'Fixed, non-sensitive gate outcome (see README).'
+    value: ${{ steps.gate.outputs.verdict }}
+runs:
+  using: composite
+  steps:
+    - name: Build the pinned action source
+      id: build
+      shell: bash
+      env:
+        ACTION_ROOT: ${{ github.action_path }}
+        RUSTUP_TOOLCHAIN: stable
+      run: |
+        set -eu
+        umask 077
+        cd -- "$ACTION_ROOT"
+        target="$(mktemp -d "$RUNNER_TEMP/action-cli.XXXXXXXX")"
+        cargo build --locked --target-dir "$target" --bin compose-env-trace
+        printf 'binary=%s\n' "$target/debug/compose-env-trace" >> "$GITHUB_OUTPUT"
+    - name: Run the check
+      id: gate
+      shell: bash
+      env:
+        ACTION_ROOT: ${{ github.action_path }}
+        GATE_CLI: ${{ steps.build.outputs.binary }}
+        GATE_POLICY: ${{ inputs.policy }}
+        GATE_COMPOSE: ${{ inputs.compose-files }}
+        GATE_ENV: ${{ inputs.env-files }}
+      run: python3 -I "$ACTION_ROOT/scripts/action_gate.py"
