@@ -51,7 +51,13 @@ The output omits both actual values. See the committed [before](examples/empty-o
 
 ## Quickstart (no Docker needed)
 
-With Git, Rust 1.85+ and Cargo, run these commands in a POSIX shell:
+With Git, Rust 1.85+ and Cargo, install the tagged CLI in one command:
+
+```sh
+cargo install --locked --git https://github.com/gamail767yo-a11y/compose-env-trace.git --tag v0.3.0
+```
+
+To follow the complete synthetic example below, obtain the example files with a source checkout. Run these commands in a POSIX shell (skip the second installation if you already used the command above):
 
 ```sh
 git clone --branch v0.3.0 https://github.com/gamail767yo-a11y/compose-env-trace.git
