@@ -26,3 +26,56 @@ jobs:
         run: cargo +stable build --release --locked
       - name: Verify the source package (no publishing)
         run: cargo +stable package --locked
+      - name: Smoke test the release CLI using the README example
+        shell: bash
+        run: |
+          set -euo pipefail
+          cli="$GITHUB_WORKSPACE/target/release/compose-env-trace"
+          before=$(mktemp)
+          after=$(mktemp)
+          trap 'rm -f "$before" "$after"' EXIT
+          cd examples/empty-override
+          env -u DB_HOST "$cli" web DB_HOST --env-file project.env >"$before" 2>&1
+          env -u DB_HOST "$cli" web DB_HOST --env-file project-present.env >"$after" 2>&1
+          grep -Fx 'web.DB_HOST: empty' "$before"
+          grep -Fx '  selected: service environment at compose.yaml:6 (empty)' "$before"
+          grep -Fx '  shadowed: service env_file at service.env:1 (nonempty)' "$before"
+          grep -Fx '  DB_HOST: not set (missing, value)' "$before"
+          grep -Fx 'web.DB_HOST: nonempty' "$after"
+          grep -Fx '  selected: service environment at compose.yaml:6 (nonempty)' "$after"
+          grep -Fx '  shadowed: service env_file at service.env:1 (nonempty)' "$after"
+          grep -Fx '  DB_HOST: --env-file at project-present.env:2 (nonempty, value)' "$after"
+          if grep -Eq 'demo-host|demo-database' "$before" "$after"; then
+            echo "Synthetic value appeared in a redacted report" >&2
+            exit 1
+          fi
+          env -u DB_HOST "$cli" web DB_HOST --env-file project-present.env --expect nonempty >/dev/null 2>&1
+          status=0
+          env -u DB_HOST "$cli" web DB_HOST --env-file project.env --expect nonempty >/dev/null 2>&1 || status=$?
+          test "$status" -eq 1
+      - name: Package the tested Linux x86_64 CLI
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          version=$(target/release/compose-env-trace --version | awk '{print $2}')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir -p release
+          stage=$(mktemp -d)
+          trap 'rm -rf "$stage"' EXIT
+          name="compose-env-trace-$version-linux-x86_64"
+          mkdir "$stage/$name"
+          install -m 0755 target/release/compose-env-trace "$stage/$name/"
+          cp LICENSE README.md "$stage/$name/"
+          cp -r examples "$stage/$name/"
+          tar -C "$stage" -czf "release/$name.tar.gz" "$name"
+          (cd release && sha256sum "$name.tar.gz" > SHA256SUMS)
+      - name: Upload the tested CI artifact (not a formal release)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: compose-env-trace-linux-x86_64-${{ github.sha }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
