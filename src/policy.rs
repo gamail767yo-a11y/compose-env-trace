@@ -1,5 +1,5 @@
 //! A strict, bounded list of CI assertions against one Compose configuration.
-use crate::{trace::trace_layers, valid_key, valid_service};
+use crate::{trace::prepare_service, valid_key, valid_service};
 use serde::{
     de::{value::MapAccessDeserializer, MapAccess, Visitor},
     Deserialize, Deserializer,
@@ -124,7 +124,7 @@ fn read_policy(path: &Path, cwd: &Path) -> Result<Policy, String> {
     Ok(policy)
 }
 
-/// Resolve every assertion in order. A malformed policy is a top-level error;
+/// Report every assertion in policy order. A malformed policy is a top-level error;
 /// a valid assertion that cannot be resolved due to configuration is recorded
 /// as an error rather than a failed (or successful) expectation.
 pub fn check_policy(
@@ -138,32 +138,45 @@ pub fn check_policy(
     let mut passed = 0;
     let mut failed = 0;
     let mut errors = 0;
-    let mut checks = Vec::with_capacity(policy.checks.len());
-    for Object(row) in policy.checks {
-        let expected = row.expect.as_str();
-        let report = trace_layers(compose, &row.service, &row.key, env_files, environ, cwd);
-        checks.push(match report {
-            Ok(report) => {
-                let state = report
-                    .get("state")
-                    .and_then(Value::as_str)
-                    .filter(|s| matches!(*s, "missing" | "empty" | "nonempty"))
-                    .ok_or("trace returned an invalid state")?;
-                let matched = state == expected;
-                if matched {
-                    passed += 1;
-                } else {
-                    failed += 1;
-                }
-                json!({"service":row.service, "key":row.key, "expected":expected,
+    let mut checks = vec![Value::Null; policy.checks.len()];
+    // Prepare only one service at a time. Rows may be interleaved; their output
+    // slots preserve policy order. Inputs are not retained across invocations.
+    // Policies contain at most 128 rows. A bounded scan of the remaining
+    // names avoids an auxiliary index and never retains a second service graph.
+    for (first, Object(first_row)) in policy.checks.iter().enumerate() {
+        if !checks[first].is_null() {
+            continue;
+        }
+        let prepared = prepare_service(compose, &first_row.service, env_files, environ, cwd).ok();
+        for (index, Object(row)) in policy.checks.iter().enumerate().skip(first) {
+            if row.service != first_row.service {
+                continue;
+            }
+            let expected = row.expect.as_str();
+            let report = prepared.as_ref().and_then(|p| p.report(&row.key).ok());
+            checks[index] = match report {
+                Some(report) => {
+                    let state = report
+                        .get("state")
+                        .and_then(Value::as_str)
+                        .filter(|s| matches!(*s, "missing" | "empty" | "nonempty"))
+                        .ok_or("trace returned an invalid state")?;
+                    let matched = state == expected;
+                    if matched {
+                        passed += 1;
+                    } else {
+                        failed += 1;
+                    }
+                    json!({"service":row.service, "key":row.key, "expected":expected,
                     "state":state, "matched":matched, "report":report})
-            }
-            Err(_) => {
-                errors += 1;
-                json!({"service":row.service,"key":row.key,"expected":expected,
+                }
+                None => {
+                    errors += 1;
+                    json!({"service":row.service,"key":row.key,"expected":expected,
                     "error":"could not resolve check; run a single trace to inspect configuration"})
-            }
-        });
+                }
+            };
+        }
     }
     Ok(json!({"schema_version":1,"mode":"check",
         "summary":{"passed":passed,"failed":failed,"errors":errors},"checks":checks}))

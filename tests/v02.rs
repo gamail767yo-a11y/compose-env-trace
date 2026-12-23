@@ -96,6 +96,44 @@ impl Drop for Project {
 }
 
 #[test]
+fn interleaved_services_match_single_traces_even_with_an_unresolvable_service() {
+    let p = Project::new();
+    p.write(
+        "compose.yaml",
+        format!("{COMPOSE}  other:\n    environment:\n      ZETA: ''\n      EXTRA: local\n"),
+    );
+    let rows = [
+        ("other", "ZETA", "empty"),
+        ("unknown", "A", "missing"),
+        ("app", "ZETA", "nonempty"),
+        ("other", "EXTRA", "nonempty"),
+        ("app", "FROM_CONFIG", "empty"),
+        ("unknown", "B", "missing"),
+    ];
+    p.policy(json!(rows
+        .iter()
+        .map(|(service, key, expect)| json!({ "service":service,"key":key,"expect":expect }))
+        .collect::<Vec<_>>()));
+    let got = p.run_json(&["check", "policy.json", "--format", "json"], 2);
+    assert_eq!(got["summary"], json!({"passed":3,"failed":1,"errors":2}));
+    for (i, (service, key, _)) in rows.iter().enumerate() {
+        let check = &got["checks"][i];
+        assert_eq!(
+            (check["service"].as_str(), check["key"].as_str()),
+            (Some(*service), Some(*key))
+        );
+        if *service == "unknown" {
+            assert!(check.get("error").is_some() && check.get("report").is_none());
+        } else {
+            assert_eq!(
+                check["report"],
+                p.run_json(&[service, key, "--format", "json"], 0)
+            );
+        }
+    }
+}
+
+#[test]
 fn check_passes_all_states_in_manifest_order_with_explicit_env_files() {
     let p = Project::new();
     p.policy(json!([

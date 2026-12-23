@@ -334,7 +334,30 @@ pub fn trace_layers(
     environ: &BTreeMap<String, String>,
     cwd: &Path,
 ) -> Result<Value, String> {
-    if !safe_name(key, false) || !safe_name(service, true) {
+    if !safe_name(key, false) {
+        return Err("invalid service or variable name".into());
+    }
+    prepare_service(compose_files, service, env_files, environ, cwd)?.report(key)
+}
+
+// All stored inputs are redacted provenance for one service and one invocation.
+pub(crate) struct PreparedService<'a> {
+    name: &'a str,
+    nodes: Vec<Node>,
+    shell: Scope,
+    primary: Scope,
+    inline: Scope,
+    files: Scope,
+}
+
+pub(crate) fn prepare_service<'a>(
+    compose_files: &[PathBuf],
+    service: &'a str,
+    env_files: &[PathBuf],
+    environ: &BTreeMap<String, String>,
+    cwd: &Path,
+) -> Result<PreparedService<'a>, String> {
+    if !safe_name(service, true) {
         return Err("invalid service or variable name".into());
     }
     if !(1..=MAX_COMPOSE_LAYERS).contains(&compose_files.len()) {
@@ -506,36 +529,58 @@ pub fn trace_layers(
             &mut files,
         )?;
     }
-    let candidates = lookup(&[&inline, &files], key);
-    let container = candidates
-        .iter()
-        .enumerate()
-        .map(|(rank, &i)| {
-            let mut row = describe(&nodes[i]);
-            row["selected"] = json!(rank == 0);
-            row
-        })
-        .collect::<Vec<_>>();
-    let (state, interpolation) = match candidates.first() {
-        Some(&i) => (nodes[i].state, rows(&nodes, &nodes[i].inputs)?),
-        None => {
-            let env = lookup(&context, key);
-            let refs = if env.is_empty() {
-                vec![]
-            } else {
-                vec![Ref {
-                    key: key.into(),
-                    branch: "not-injected",
-                    candidates: env,
-                }]
-            };
-            (State::Missing, rows(&nodes, &refs)?)
-        }
-    };
-    Ok(
-        json!({"schema_version":1,"service":service,"key":key,"state":state.name(),
+    Ok(PreparedService {
+        name: service,
+        nodes,
+        shell,
+        primary,
+        inline,
+        files,
+    })
+}
+
+impl PreparedService<'_> {
+    // Caller supplies a validated key (trace CLI or validated policy).
+    pub(crate) fn report(&self, key: &str) -> Result<Value, String> {
+        let Self {
+            name: service,
+            nodes,
+            shell,
+            primary,
+            inline,
+            files,
+        } = self;
+        let candidates = lookup(&[inline, files], key);
+        let container = candidates
+            .iter()
+            .enumerate()
+            .map(|(rank, &i)| {
+                let mut row = describe(&nodes[i]);
+                row["selected"] = json!(rank == 0);
+                row
+            })
+            .collect::<Vec<_>>();
+        let (state, interpolation) = match candidates.first() {
+            Some(&i) => (nodes[i].state, rows(nodes, &nodes[i].inputs)?),
+            None => {
+                let env = lookup(&[shell, primary], key);
+                let refs = if env.is_empty() {
+                    vec![]
+                } else {
+                    vec![Ref {
+                        key: key.into(),
+                        branch: "not-injected",
+                        candidates: env,
+                    }]
+                };
+                (State::Missing, rows(nodes, &refs)?)
+            }
+        };
+        Ok(
+            json!({"schema_version":1,"service":service,"key":key,"state":state.name(),
         "stages":{"container":container,"interpolation":interpolation}}),
-    )
+        )
+    }
 }
 
 #[cfg(test)]
