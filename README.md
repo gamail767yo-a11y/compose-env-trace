@@ -85,7 +85,14 @@ The output omits both actual values. See the committed [before](examples/empty-o
 
 ## Quickstart (no Docker needed)
 
-With Git, Rust 1.85+ and Cargo, install the tagged CLI in one command:
+**Homebrew (macOS and Linux):** Install the pinned v0.3.0 release from the [project's Homebrew tap](https://github.com/gamail767yo-a11y/homebrew-tap). The formula builds from source; the first installation may take a few minutes.
+
+```sh
+brew install gamail767yo-a11y/tap/compose-env-trace
+compose-env-trace --version
+```
+
+Alternatively, with Git, Rust 1.85+ and Cargo, install the tagged CLI in one command:
 
 ```sh
 cargo install --locked --git https://github.com/gamail767yo-a11y/compose-env-trace.git --tag v0.3.0
