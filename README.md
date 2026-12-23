@@ -81,6 +81,8 @@ The output omits both actual values. See the committed [before](examples/empty-o
 
 [Compare grep, native Compose rendering, and the redacted trace](docs/compare-debugging.md) on the same dummy data.
 
+[Troubleshoot an empty shell variable overriding .env or --env-file](docs/docker-compose-empty-shell-variable.md) (local versus CI).
+
 ## Quickstart (no Docker needed)
 
 With Git, Rust 1.85+ and Cargo, install the tagged CLI in one command:
