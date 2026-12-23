@@ -77,6 +77,13 @@ Interpolation and inherited values:
 
 The output omits both actual values. See the committed [before](examples/empty-override/before.json) and [after](examples/empty-override/after.json) JSON snapshots. If you want the service env file alone to provide the key, remove the redundant YAML `environment:` assignment in your own file.
 
+**A different case: “I set it in `.env` but never declared it for the service.”**
+Run `compose-env-trace web DB_HOST`. If the key exists for interpolation but
+neither the service's `environment` nor its `env_file` supplies that key, the text
+report explains the distinction and lists the input source below it. The Compose
+declaration is **missing**, not **empty**. Only declare the key in the service
+if the application actually needs it; image defaults and runtime flags are not checked.
+
 [Worked example: A populated service file, an empty container setting](docs/field-note.md)
 
 [Compare grep, native Compose rendering, and the redacted trace](docs/compare-debugging.md) on the same dummy data.
