@@ -194,6 +194,11 @@ This policy requires `web.DB_HOST` to be nonempty and `web.OPTIONAL_LABEL` to be
 
 The first run exits **0**. The second reports one passed and one failed check and exits **1**, while retaining the trace that explains the empty override. A malformed policy or an error evaluating a check exits **2**. For automated reports use `--format json`; the `summary` object separates `passed`, `failed`, and `errors` so a broken configuration is not mistaken for an ordinary mismatch.
 
+During one check, the CLI reads and resolves each checked service once, even when
+its keys are interleaved with other services in the policy. Results stay in policy
+order. Nothing is cached between commands. Run against stable input files; the
+command does not take an atomic snapshot of files being edited.
+
 ## Diff saved traces from separate runs
 
 Use separate invocations to capture the shell and configuration each environment actually used. This example shows the process with local synthetic inputs and saves the snapshots in a temporary directory:
