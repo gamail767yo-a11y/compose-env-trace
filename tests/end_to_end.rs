@@ -134,6 +134,41 @@ fn states_and_provenance_are_explainable_without_values() {
 }
 
 #[test]
+fn interpolation_only_hint_distinguishes_inputs_from_service_declarations() {
+    let fixture = Fixture::new();
+    let hint = "available for Compose interpolation, but the service does not pass it through";
+    let flags = ["--env-file", "flags-last.env"];
+    for (key, options, expect_hint, state) in [
+        ("CET_ONLY_INTERPOLATION", &[][..], true, "missing"), // .env
+        ("CET_EMPTY", &[], true, "missing"),                  // explicitly empty .env
+        ("CET_INPUT", &flags, true, "missing"),               // explicit CLI env file
+        ("CET_SWITCH", &[], true, "missing"),                 // empty shell beats .env
+        ("NOT_PRESENT_ANYWHERE", &[], false, "missing"),      // no interpolation input
+        ("ONLY_IN_FILE", &[], false, "nonempty"),             // active service env_file
+        ("BLANK_BEATS_FILE", &[], false, "empty"),            // explicit empty override
+        ("NOT_FORWARDED", &[], false, "missing"),             // unset inline pass-through
+        ("FROM_DEFAULTS", &[], false, "nonempty"),            // declared, uses .env
+    ] {
+        let output = fixture.trace("app", key, options, "text");
+        assert!(output.status.success(), "{key}");
+        check_redacted(&output);
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.starts_with(&format!("app.{key}: {state}\n")), "{key}");
+        assert_eq!(text.contains(hint), expect_hint, "{key}");
+        let report = trace_json(&fixture, "app", key, options);
+        assert_eq!(report["state"], state, "{key}");
+        assert!(!report.to_string().contains(hint));
+        if expect_hint {
+            assert_eq!(
+                report["stages"]["interpolation"][0]["branch"],
+                "not-injected"
+            );
+            assert_eq!(report["stages"]["container"], serde_json::json!([]));
+        }
+    }
+}
+
+#[test]
 fn selects_both_the_declaration_and_its_interpolation_source() {
     let fixture = Fixture::new();
     let file = trace_json(&fixture, "app", "LATER_FILE_WINS", &[]);

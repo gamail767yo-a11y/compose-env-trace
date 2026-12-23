@@ -288,11 +288,20 @@ fn render_text(report: &Value, out: &mut dyn Write) -> io::Result<()> {
     let stages = report.get("stages").unwrap_or(&Value::Null);
     writeln!(out, "\nContainer environment:")?;
     let candidates = stages.get("container").and_then(Value::as_array);
+    let references = stages.get("interpolation").and_then(Value::as_array);
     if candidates.is_none_or(Vec::is_empty) {
         writeln!(
             out,
             "  Not declared in the supported Compose configuration."
         )?;
+        // The first row is the requested key's lookup; later rows may be
+        // dependencies. Explain only the positive, undeclared-input case.
+        if references.and_then(|rows| rows.first()).is_some_and(|row| {
+            field(row, "branch") == "not-injected"
+                && matches!(field(row, "state"), "empty" | "nonempty")
+        }) {
+            writeln!(out, "  This key is available for Compose interpolation, but the service does not pass it through environment or env_file.")?;
+        }
     }
     for c in candidates.into_iter().flatten() {
         let outcome = if c.get("selected").and_then(Value::as_bool) == Some(true) {
@@ -309,7 +318,6 @@ fn render_text(report: &Value, out: &mut dyn Write) -> io::Result<()> {
         )?;
     }
     writeln!(out, "\nInterpolation and inherited values:")?;
-    let references = stages.get("interpolation").and_then(Value::as_array);
     if references.is_none_or(Vec::is_empty) {
         writeln!(out, "  No substitution was needed for this variable.")?;
     }
