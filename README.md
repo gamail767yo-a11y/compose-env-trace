@@ -79,6 +79,8 @@ The output omits both actual values. See the committed [before](examples/empty-o
 
 [Worked example: A populated service file, an empty container setting](docs/field-note.md)
 
+[Compare grep, native Compose rendering, and the redacted trace](docs/compare-debugging.md) on the same dummy data.
+
 ## Quickstart (no Docker needed)
 
 With Git, Rust 1.85+ and Cargo, install the tagged CLI in one command:
