@@ -92,6 +92,8 @@ if the application actually needs it; image defaults and runtime flags are not c
 
 ## Quickstart (no Docker needed)
 
+The development checkout prepares v0.3.1; the release, Homebrew formula and tag-pinned commands below still use the published v0.3.0. To test this checkout instead, use `cargo install --locked --path .` from its root.
+
 **Homebrew (macOS and Linux):** Install the pinned v0.3.0 release from the [project's Homebrew tap](https://github.com/gamail767yo-a11y/homebrew-tap). The formula builds from source; the first installation may take a few minutes.
 
 ```sh
