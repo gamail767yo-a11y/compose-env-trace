@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use std::collections::{btree_map::Entry, BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{ErrorKind, Read};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 
 type Scope = BTreeMap<String, Vec<usize>>;
 const MAX_COMPOSE_LAYERS: usize = 16;
@@ -95,6 +95,12 @@ fn label(path: &Path, root: &Path) -> String {
         .or_else(|| path.file_name().map(Path::new))
         .and_then(Path::to_str)
         .unwrap_or("");
+    // Native Windows paths use backslashes; report the same relative path
+    // spelling used by the fixtures and Linux reports.
+    #[cfg(windows)]
+    let normalized = candidate.replace('\\', "/");
+    #[cfg(windows)]
+    let candidate = normalized.as_str();
     if !candidate.is_empty()
         && candidate
             .chars()
@@ -107,14 +113,49 @@ fn label(path: &Path, root: &Path) -> String {
 }
 
 fn local(path: &Path) -> bool {
+    // Windows canonicalize uses a verbatim drive prefix (\\?\C:\).
+    // Accept this specific local drive form, but never UNC/device prefixes.
+    let prefix = match path.components().next() {
+        Some(Component::Prefix(p)) => Some(p.kind()),
+        _ => None,
+    };
+    if prefix.is_some()
+        && (!matches!(prefix, Some(Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
+            || !path.is_absolute())
+    {
+        return false;
+    }
     path.to_str().is_some_and(|s| {
         !s.is_empty()
             && s != "-"
             && !s.contains("://")
             && !s.starts_with("//")
-            && !s.starts_with("\\\\")
+            && (!s.starts_with("\\\\") || matches!(prefix, Some(Prefix::VerbatimDisk(_))))
             && !s.chars().any(char::is_control)
     })
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn windows_paths_keep_local_drives_and_reject_network_or_device_names() {
+    assert!(local(Path::new(r"C:\work\compose.yaml")));
+    assert!(local(Path::new(r"\\?\C:\work\compose.yaml")));
+    for path in [
+        r"\\host\share\compose.yaml",
+        r"\\?\UNC\host\share\compose.yaml",
+        r"\\.\PhysicalDrive0",
+        r"\\?\GLOBALROOT\Device\HarddiskVolume1\compose.yaml",
+        r"C:relative.yaml",
+    ] {
+        assert!(!local(Path::new(path)), "unexpectedly accepted {path}");
+    }
+    assert_eq!(
+        label(
+            Path::new(r"C:\work\nested\shared.env"),
+            Path::new(r"C:\work"),
+        ),
+        "nested/shared.env"
+    );
 }
 
 // Local CI mode, set only by the explicit check-workspace subcommand.
