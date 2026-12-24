@@ -6,7 +6,7 @@
 
 **Find the line that made a Docker Compose environment variable empty, without printing its value.** Trace the winning assignment and the assignments it overrides, check expectations in CI, or compare redacted reports across machines. No containers start, and no Docker daemon is required.
 
-**[Try the no-install demo](https://gamail767yo-a11y.github.io/compose-env-trace/)** · **[Download v0.3.0 (Linux x86-64)](https://github.com/gamail767yo-a11y/compose-env-trace/releases/tag/v0.3.0)** · [Build from source](#quickstart-no-docker-needed)
+**[Try the no-install demo](https://gamail767yo-a11y.github.io/compose-env-trace/)** · **[Download v0.3.1 (Linux x86-64)](https://github.com/gamail767yo-a11y/compose-env-trace/releases/tag/v0.3.1)** · [Build from source](#quickstart-no-docker-needed)
 
 ## Use as a GitHub Action
 
@@ -92,7 +92,7 @@ if the application actually needs it; image defaults and runtime flags are not c
 
 ## Quickstart (no Docker needed)
 
-The development checkout prepares v0.3.1; the release, Homebrew formula and tag-pinned commands below still use the published v0.3.0. To test this checkout instead, use `cargo install --locked --path .` from its root.
+The latest published release is v0.3.1. Its prebuilt archive contains a Linux x86-64 CLI only. The Windows path-handling fix and [native Windows CI](https://github.com/gamail767yo-a11y/compose-env-trace/actions/runs/51568104037) landed on the development branch after the v0.3.1 tag; use the tested source revision in the Windows section below, not the published archive. The Homebrew formula remains pinned to v0.3.0.
 
 **Homebrew (macOS and Linux):** Install the pinned v0.3.0 release from the [project's Homebrew tap](https://github.com/gamail767yo-a11y/homebrew-tap). The formula builds from source; the first installation may take a few minutes.
 
@@ -101,16 +101,16 @@ brew install gamail767yo-a11y/tap/compose-env-trace
 compose-env-trace --version
 ```
 
-Alternatively, with Git, Rust 1.85+ and Cargo, install the tagged CLI in one command:
+Alternatively, on Linux with Git, Rust 1.85+ and Cargo, install the latest tagged CLI:
 
 ```sh
-cargo install --locked --git https://github.com/gamail767yo-a11y/compose-env-trace.git --tag v0.3.0
+cargo install --locked --git https://github.com/gamail767yo-a11y/compose-env-trace.git --tag v0.3.1
 ```
 
 To follow the complete synthetic example below, obtain the example files with a source checkout. Run these commands in a POSIX shell (skip the second installation if you already used the command above):
 
 ```sh
-git clone --branch v0.3.0 https://github.com/gamail767yo-a11y/compose-env-trace.git
+git clone --branch v0.3.1 https://github.com/gamail767yo-a11y/compose-env-trace.git
 cd compose-env-trace
 cargo install --locked --path .
 cd examples/empty-override
@@ -128,16 +128,36 @@ env -u DB_HOST compose-env-trace web DB_HOST --env-file project.env --expect non
 
 All demo files use dummy data. `cargo install` puts the executable in Cargo's bin directory (normally `~/.cargo/bin`); make sure it is on your PATH. To use the tool in your project, run `compose-env-trace SERVICE KEY -f compose.yaml` from your project's working directory.
 
-**Prebuilt Linux binary (x86-64 only):** The [v0.3.0 release](https://github.com/gamail767yo-a11y/compose-env-trace/releases/tag/v0.3.0) includes the tested [Linux x86-64 archive](https://github.com/gamail767yo-a11y/compose-env-trace/releases/download/v0.3.0/compose-env-trace-0.3.0-linux-x86_64.tar.gz) and its [SHA-256 checksum file](https://github.com/gamail767yo-a11y/compose-env-trace/releases/download/v0.3.0/SHA256SUMS). Download both files into the same directory and run:
+**Prebuilt Linux binary (x86-64 only):** The [v0.3.1 release](https://github.com/gamail767yo-a11y/compose-env-trace/releases/tag/v0.3.1) includes the tested [Linux x86-64 archive](https://github.com/gamail767yo-a11y/compose-env-trace/releases/download/v0.3.1/compose-env-trace-0.3.1-linux-x86_64.tar.gz) and its [SHA-256 checksum file](https://github.com/gamail767yo-a11y/compose-env-trace/releases/download/v0.3.1/SHA256SUMS). Download both files into the same directory and run:
 
 ```sh
 sha256sum -c SHA256SUMS && \
-  tar -xzf compose-env-trace-0.3.0-linux-x86_64.tar.gz && \
-  cd compose-env-trace-0.3.0-linux-x86_64 && \
+  tar -xzf compose-env-trace-0.3.1-linux-x86_64.tar.gz && \
+  cd compose-env-trace-0.3.1-linux-x86_64 && \
   ./compose-env-trace --version
 ```
 
-This binary was built and smoke-tested on Ubuntu Linux x86-64. It is not a macOS, Windows, or ARM binary; use the tagged source installation above for other platforms.
+This binary was built and smoke-tested on Ubuntu Linux x86-64. It reports version `0.3.1`; it is not a macOS, Windows, or ARM binary.
+
+### Windows x64: build the tested source snapshot
+
+Use Git and stable Rust installed with Rustup (the x86_64-pc-windows-msvc host and required MSVC build tools). In a new PowerShell window:
+
+```powershell
+git clone https://github.com/gamail767yo-a11y/compose-env-trace.git
+Set-Location compose-env-trace
+git checkout --detach 87b473138d4b9bd8d77bffc6c187ea358442b5ab
+cargo +stable build --release --locked
+$cli = Join-Path (Get-Location) 'target/release/compose-env-trace.exe'
+Set-Location examples/empty-override
+$env:DB_HOST = $null
+& $cli web DB_HOST --env-file project.env
+& $cli web DB_HOST --env-file project-present.env
+& $cli web DB_HOST --env-file project-present.env --expect nonempty
+& $cli web DB_HOST --env-file project.env --expect nonempty
+```
+
+The first tracing command reports empty and the second nonempty. The last two commands exit 0 and 1 respectively. These source-build and CLI checks passed in the linked Windows x64 CI, alongside 72 passing Rust tests. The GitHub Action and real Docker Compose parity suite remain verified on Linux; this is not Windows-specific Docker Compose parity or a downloadable Windows release. Use ordinary local-disk files, not UNC or device paths; mapped/remote volume handling is outside this verification.
 
 **Supported scope:** explicitly ordered local Compose files, project and service env files, shell interpolation, and service `environment` assignments. It does not evaluate image `ENV`, runtime overrides, implicit Compose overlays, `include`, `extends`, or YAML reset/replacement tags. Reports omit values but can include filenames and variable names. See [Scope and privacy](#scope-and-privacy) before relying on results or sharing reports. Use `docker compose config` as the full Compose rendering reference.
 
