@@ -1,0 +1,43 @@
+name: Windows CI
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  native-windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install stable Rust and checks
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - name: Confirm native Windows MSVC target
+        shell: pwsh
+        run: |
+          rustc +stable -vV
+          if (-not ((rustc +stable -vV) -match '^host: x86_64-pc-windows-msvc$')) { exit 1 }
+      - run: cargo +stable fmt --all -- --check
+      - run: cargo +stable clippy --locked --all-targets -- -D warnings
+      # Linux Verify keeps the mandatory real Docker Compose oracle.
+      # Here we exercise the entire native Rust test suite and CLI.
+      - run: cargo +stable test --locked --all-targets
+      - run: cargo +stable build --release --locked
+      - run: cargo +stable package --locked
+      - name: Verify the README example using the Windows executable
+        shell: pwsh
+        run: |
+          $cli = Join-Path "$env:GITHUB_WORKSPACE" "target/release/compose-env-trace.exe"
+          $env:DB_HOST = $null
+          Set-Location examples/empty-override
+          $before = & $cli web DB_HOST --env-file project.env
+          if ($LASTEXITCODE -ne 0 -or $before -notcontains 'web.DB_HOST: empty') { exit 1 }
+          $after = & $cli web DB_HOST --env-file project-present.env
+          if ($LASTEXITCODE -ne 0 -or $after -notcontains 'web.DB_HOST: nonempty') { exit 1 }
+          if (($before + $after) -match 'demo-host|demo-database') { exit 1 }
+          & $cli web DB_HOST --env-file project-present.env --expect nonempty
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & $cli web DB_HOST --env-file project.env --expect nonempty
+          if ($LASTEXITCODE -ne 1) { exit 1 }
+          exit 0
