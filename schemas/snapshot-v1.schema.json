@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Compose Env Trace single-trace snapshot input v1",
+  "description": "Shape of a single trace accepted by diff. Unknown metadata fields are ignored by the reader, except that top-level mode is forbidden. The CLI enforces file/UTF-8 byte and metadata-label constraints beyond portable JSON Schema.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "service",
+    "key",
+    "state",
+    "stages"
+  ],
+  "not": {
+    "required": [
+      "mode"
+    ]
+  },
+  "additionalProperties": true,
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*(?![\\s\\S])"
+    },
+    "key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?![\\s\\S])"
+    },
+    "state": {
+      "$ref": "#/$defs/state"
+    },
+    "stages": {
+      "type": "object",
+      "required": [
+        "container",
+        "interpolation"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "container": {
+          "type": "array",
+          "maxItems": 8192,
+          "items": {
+            "$ref": "#/$defs/candidate"
+          }
+        },
+        "interpolation": {
+          "type": "array",
+          "maxItems": 8192,
+          "items": {
+            "$ref": "#/$defs/reference"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "state": {
+      "type": "string",
+      "enum": [
+        "missing",
+        "empty",
+        "nonempty"
+      ]
+    },
+    "source": {
+      "type": "object",
+      "required": [
+        "source",
+        "state"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": [
+            "environment",
+            "service-env-file",
+            "cli-env-file",
+            "pwd-dotenv",
+            "project-dotenv",
+            "shell",
+            "unset"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/state"
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "Optional source label (not a read path). The CLI requires <=4096 UTF-8 bytes and Unicode alphanumeric, space, slash, underscore, comma, dot or hyphen, or the literal <source>."
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615
+        }
+      }
+    },
+    "candidate": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/source"
+        },
+        {
+          "type": "object",
+          "required": [
+            "selected"
+          ],
+          "additionalProperties": true,
+          "properties": {
+            "selected": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "reference": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/source"
+        },
+        {
+          "type": "object",
+          "required": [
+            "key",
+            "branch"
+          ],
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?![\\s\\S])"
+            },
+            "branch": {
+              "type": "string",
+              "enum": [
+                "value",
+                "default",
+                "alternative",
+                "empty",
+                "required",
+                "pass-through",
+                "not-injected"
+              ]
+            },
+            "shadowed": {
+              "type": "array",
+              "maxItems": 8192,
+              "items": {
+                "$ref": "#/$defs/source"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
