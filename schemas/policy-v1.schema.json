@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Compose Env Trace policy input v1",
+  "description": "Strict object shape for the check command. The CLI also enforces the file size, integer JSON representation and unique service/key pairs.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "checks"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "required": [
+          "service",
+          "key",
+          "expect"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "service": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*(?![\\s\\S])"
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?![\\s\\S])"
+          },
+          "expect": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "empty",
+              "nonempty"
+            ]
+          }
+        }
+      }
+    }
+  }
+}
