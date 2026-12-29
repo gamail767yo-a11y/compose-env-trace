@@ -205,6 +205,8 @@ Compose already supports [required interpolation with `${VAR:?message}`](https:/
 
 ## Check a policy in CI
 
+For CI/editor validation, see the [v1 JSON contracts](docs/json-contracts.md), including the [policy schema](schemas/policy-v1.schema.json) and [single-trace snapshot schema](schemas/snapshot-v1.schema.json). The CLI remains authoritative for exact parser and runtime checks.
+
 Run from `examples/empty-override`, using the provided [policy.json](examples/empty-override/policy.json):
 
 ```sh
