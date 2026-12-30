@@ -31,6 +31,9 @@ jobs:
         run: |
           set -euo pipefail
           cli="$GITHUB_WORKSPACE/target/release/compose-env-trace"
+          version=$(cargo +stable metadata --locked --no-deps --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "compose-env-trace"))')
+          test "$("$cli" --version)" = "compose-env-trace $version"
+          "$cli" --help | grep -F -- '--fail-on-change'
           before=$(mktemp)
           after=$(mktemp)
           trap 'rm -f "$before" "$after"' EXIT
@@ -53,8 +56,7 @@ jobs:
           status=0
           env -u DB_HOST "$cli" web DB_HOST --env-file project.env --expect nonempty >/dev/null 2>&1 || status=$?
           test "$status" -eq 1
-      - name: Package the tested Linux x86_64 CLI
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Package and verify the tested Linux x86_64 CLI
         shell: bash
         run: |
           set -euo pipefail
@@ -67,10 +69,38 @@ jobs:
           name="compose-env-trace-$version-linux-x86_64"
           mkdir "$stage/$name"
           install -m 0755 target/release/compose-env-trace "$stage/$name/"
-          cp LICENSE README.md "$stage/$name/"
-          cp -r examples "$stage/$name/"
+          cp LICENSE README.md CHANGELOG.md "$stage/$name/"
+          cp -r examples schemas "$stage/$name/"
+          mkdir "$stage/$name/docs"
+          cp docs/compare-gate.md docs/json-contracts.md docs/field-note.md \
+            docs/compare-debugging.md docs/docker-compose-empty-shell-variable.md "$stage/$name/docs/"
+          printf 'Development CI artifact (not a published release)\nSource version: %s\nBuild checkout: %s\nCI run: %s\n' \
+            "$version" "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$stage/$name/BUILD-INFO.txt"
           tar -C "$stage" -czf "release/$name.tar.gz" "$name"
-          (cd release && sha256sum "$name.tar.gz" > SHA256SUMS)
+          (cd release && sha256sum "$name.tar.gz" > SHA256SUMS && sha256sum -c SHA256SUMS)
+          mkdir "$stage/extracted"
+          tar -C "$stage/extracted" -xzf "release/$name.tar.gz"
+          extracted="$stage/extracted/$name"
+          cli="$extracted/compose-env-trace"
+          test "$( "$cli" --version )" = "compose-env-trace $version"
+          "$cli" --help | grep -F -- '--fail-on-change'
+          test -f "$extracted/docs/compare-gate.md"
+          test -f "$extracted/schemas/policy-v1.schema.json"
+          cd "$extracted/examples/empty-override"
+          env -u DB_HOST "$cli" web DB_HOST --env-file project.env \
+            --compare-env-file project-present.env --format json > "$stage/ungated.json"
+          status=0
+          env -u DB_HOST "$cli" web DB_HOST --env-file project.env \
+            --compare-env-file project-present.env --format json --fail-on-change > "$stage/gated.json" || status=$?
+          test "$status" -eq 1
+          cmp "$stage/ungated.json" "$stage/gated.json"
+          if grep -Eq 'demo-host|demo-database' "$stage/gated.json"; then
+            echo "Synthetic value appeared in a redacted report" >&2
+            exit 1
+          fi
+          env -u DB_HOST "$cli" web DB_HOST --env-file project-present.env \
+            --compare-env-file project-present.env --fail-on-change >/dev/null
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["before"]["state"] == "empty" and r["after"]["state"] == "nonempty" and r["changes"]["state"] is True' "$stage/gated.json"
       - name: Upload the tested CI artifact (not a formal release)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4

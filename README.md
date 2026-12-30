@@ -92,7 +92,7 @@ if the application actually needs it; image defaults and runtime flags are not c
 
 ## Quickstart (no Docker needed)
 
-The latest published release is v0.3.1. Its prebuilt archive contains a Linux x86-64 CLI only. The Windows path-handling fix and [native Windows CI](https://github.com/gamail767yo-a11y/compose-env-trace/actions/runs/51568104037) landed on the development branch after the v0.3.1 tag; use the tested source revision in the Windows section below, not the published archive. The Homebrew formula remains pinned to v0.3.0.
+The latest published release is v0.3.1. Its prebuilt archive contains a Linux x86-64 CLI only. The development source version is 0.4.0 (unreleased); main-branch CI artifacts are candidate builds, not published releases. The Windows path-handling fix and [native Windows CI](https://github.com/gamail767yo-a11y/compose-env-trace/actions/runs/51568104037) landed on the development branch after the v0.3.1 tag; use the tested source revision in the Windows section below, not the published archive. The Homebrew formula remains pinned to v0.3.0.
 
 **Homebrew (macOS and Linux):** Install the pinned v0.3.0 release from the [project's Homebrew tap](https://github.com/gamail767yo-a11y/homebrew-tap). The formula builds from source; the first installation may take a few minutes.
 

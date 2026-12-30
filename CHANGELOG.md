@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.3.1 (candidate; not yet released)
+## 0.4.0 (unreleased)
+
+- Add an opt-in `--fail-on-change` exit gate to inline comparisons of explicitly chosen interpolation files. It uses the same recorded state/source-metadata change predicate as offline diff; outputs remain unchanged and values are not compared.
+- Fix handling of native local Windows path forms and exercise the CLI in native Windows x64 CI. This does not establish Windows-specific Docker Compose parity, remote paths, or a downloadable Windows binary.
+- Publish policy and single-trace v1 JSON Schemas in the source tree, documenting the accepted shapes and compatibility limits.
+- Add an end-to-end regression test for dotenv and service env-file provenance, including isolated shell inputs.
+- Verify the Linux x86-64 candidate archive after extraction and include the comparison and JSON-contract documentation. CI artifacts are development builds, not published releases.
+
+## 0.3.1
 
 - Explain when a project interpolation input is present but the selected service does not declare the key. The recorded state remains missing, not empty.
 - Reuse a resolved service trace across its policy checks in one invocation, preserving report order and the existing output schema and exit codes. Inputs should remain stable during the check.
