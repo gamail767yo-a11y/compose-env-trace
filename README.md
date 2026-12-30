@@ -192,6 +192,11 @@ In this example the final state changes from **empty** to **nonempty**. The serv
 
 The left side uses the ordered `--env-file` arguments (or the project's default `.env` when none are supplied). The right side uses only the ordered `--compare-env-file` arguments. A shell variable can take precedence on both sides; `env -u DB_HOST` deliberately removes it from this example.
 
+On the development branch, comparison also accepts `--fail-on-change` to
+gate differences in the recorded state or source metadata directly, without
+writing separate snapshots. See [gate a comparison](docs/compare-gate.md).
+This additional flag is not part of the published v0.3.1 archive.
+
 ## Gate a single key in CI
 
 Run this from the same example directory. The first command exits **0**. The second still prints the trace but exits **1**: the service would receive an empty value.
