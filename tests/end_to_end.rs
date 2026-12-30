@@ -127,7 +127,11 @@ fn shipped_empty_override_quickstart() {
     ] {
         for gated in [false, true] {
             let mut cmd = Command::new(env!("CARGO_BIN_EXE_compose-env-trace"));
-            cmd.current_dir(&dir).env_remove("DB_HOST");
+            cmd.current_dir(&dir)
+                .env_remove("DB_HOST")
+                .env_remove("COMPOSE_FILE")
+                .env_remove("COMPOSE_ENV_FILES")
+                .env_remove("COMPOSE_DISABLE_ENV_FILE");
             cmd.args(["web", "DB_HOST", "--env-file", file]);
             if gated {
                 cmd.args(["--expect", "nonempty"]);
