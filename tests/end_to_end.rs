@@ -114,6 +114,55 @@ const CASES: &[(&str, &str, &str)] = &[
 ];
 
 #[test]
+fn shipped_empty_override_quickstart() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/empty-override");
+    for (file, state, source, gate_code) in [
+        ("project.env", "empty", "not set (missing, value)", 1),
+        (
+            "project-present.env",
+            "nonempty",
+            "--env-file at project-present.env:2 (nonempty, value)",
+            0,
+        ),
+    ] {
+        for gated in [false, true] {
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_compose-env-trace"));
+            cmd.current_dir(&dir).env_remove("DB_HOST");
+            cmd.args(["web", "DB_HOST", "--env-file", file]);
+            if gated {
+                cmd.args(["--expect", "nonempty"]);
+            }
+            let output = cmd.output().expect("could not run the quickstart");
+            for stream in [&output.stdout, &output.stderr] {
+                let text = String::from_utf8_lossy(stream);
+                assert!(
+                    !text.contains("demo-host") && !text.contains("demo-database"),
+                    "a quickstart value was disclosed for {file}"
+                );
+            }
+            assert_eq!(
+                output.status.code(),
+                Some(if gated { gate_code } else { 0 }),
+                "{file}, gated={gated}"
+            );
+
+            let report = String::from_utf8(output.stdout).expect("expected a UTF-8 report");
+            for line in [
+                format!("web.DB_HOST: {state}"),
+                format!("  selected: service environment at compose.yaml:6 ({state})"),
+                "  shadowed: service env_file at service.env:1 (nonempty)".into(),
+                format!("  DB_HOST: {source}"),
+            ] {
+                assert!(
+                    report.lines().any(|actual| actual == line),
+                    "{file}, gated={gated}: missing {line}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn states_and_provenance_are_explainable_without_values() {
     let fixture = Fixture::new();
     for &(service, key, want) in CASES {
