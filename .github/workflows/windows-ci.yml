@@ -29,6 +29,13 @@ jobs:
         shell: pwsh
         run: |
           $cli = Join-Path "$env:GITHUB_WORKSPACE" "target/release/compose-env-trace.exe"
+          $metadata = cargo +stable metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $version = ($metadata.packages | Where-Object name -eq 'compose-env-trace').version
+          $reported = & $cli --version
+          if ($LASTEXITCODE -ne 0 -or $reported -ne "compose-env-trace $version") { exit 1 }
+          $help = & $cli --help
+          if ($LASTEXITCODE -ne 0 -or ($help -join "`n") -notmatch '--fail-on-change') { exit 1 }
           $env:DB_HOST = $null
           Set-Location examples/empty-override
           $before = & $cli web DB_HOST --env-file project.env
@@ -40,4 +47,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           & $cli web DB_HOST --env-file project.env --expect nonempty
           if ($LASTEXITCODE -ne 1) { exit 1 }
+          $ungated = & $cli web DB_HOST --env-file project.env --compare-env-file project-present.env --format json
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $gated = & $cli web DB_HOST --env-file project.env --compare-env-file project-present.env --format json --fail-on-change
+          if ($LASTEXITCODE -ne 1 -or ($gated -join "`n") -cne ($ungated -join "`n")) { exit 1 }
+          if (($gated -join "`n") -match 'demo-host|demo-database') { exit 1 }
+          & $cli web DB_HOST --env-file project-present.env --compare-env-file project-present.env --fail-on-change
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           exit 0
