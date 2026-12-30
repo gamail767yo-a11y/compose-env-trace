@@ -28,13 +28,14 @@ OPTIONS
   --env-file FILE     Interpolation file; repeat in Compose order
   --compare-env-file FILE  Compare with another ordered set of env files
   --expect STATE      Require missing, empty, or nonempty; useful in CI
+  --fail-on-change    Exit 1 on comparison or diff metadata changes
   --format FORMAT     text (default) or json
   -h, --help          Show help
   -V, --version       Show version
 
 The tool checks Compose configuration only, not a running container or image ENV.
 Exit 0: report produced and checks met.
-Exit 1: an expectation failed, or diff found changes with --fail-on-change.
+Exit 1: an expectation failed, or comparison/diff found changes with --fail-on-change.
 Exit 2: invalid input or unsupported configuration.
 ";
 
@@ -46,6 +47,7 @@ struct Args {
     env_files: Vec<PathBuf>,
     comparison: Vec<PathBuf>,
     expected: Option<String>,
+    fail_on_change: bool,
     json: bool,
 }
 
@@ -93,7 +95,7 @@ fn command(args: Vec<String>) -> Result<Command, &'static str> {
             let Request::Trace(args) = request else {
                 return Ok(Command::Single(request));
             };
-            if args.expected.is_some() || !args.comparison.is_empty() {
+            if args.expected.is_some() || !args.comparison.is_empty() || args.fail_on_change {
                 return Err("check uses expected states from the policy; comparison flags apply only to trace");
             }
             Ok(Command::Check {
@@ -200,6 +202,13 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Request, &'static str
                     out.comparison.push(PathBuf::from(file));
                     continue;
                 }
+                "--fail-on-change" => {
+                    if out.fail_on_change {
+                        return Err("fail-on-change was provided twice");
+                    }
+                    out.fail_on_change = true;
+                    continue;
+                }
                 "--expect" => {
                     if out.expected.is_some() {
                         return Err("expected state was provided twice");
@@ -234,6 +243,9 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Request, &'static str
     }
     if !out.comparison.is_empty() && out.expected.is_some() {
         return Err("--expect and --compare-env-file cannot be used together");
+    }
+    if out.fail_on_change && out.comparison.is_empty() {
+        return Err("--fail-on-change requires --compare-env-file or diff");
     }
     out.key = positionals.pop().ok_or("missing variable name")?;
     out.service = positionals.pop().ok_or("missing service")?;
@@ -360,6 +372,12 @@ fn comparison(before: Value, after: Value) -> Value {
         "service": before["service"], "key": before["key"],
         "before": before, "after": after, "changes": changes
     })
+}
+
+fn report_changed(report: &Value) -> bool {
+    ["state", "container", "interpolation"]
+        .into_iter()
+        .any(|f| report["changes"][f].as_bool() == Some(true))
 }
 
 fn render_comparison(report: &Value, out: &mut dyn Write) -> io::Result<()> {
@@ -531,9 +549,7 @@ fn run() -> Result<ExitCode, String> {
             } else {
                 print_diff(&mut output, &report).map_err(|_| "could not write output")?;
             }
-            let changed = ["state", "container", "interpolation"]
-                .into_iter()
-                .any(|f| report["changes"][f].as_bool() == Some(true));
+            let changed = report_changed(&report);
             return Ok(ExitCode::from(u8::from(fail_on_change && changed)));
         }
     };
@@ -566,6 +582,9 @@ fn run() -> Result<ExitCode, String> {
                     &cwd,
                 )?;
                 report = comparison(report, after);
+                if args.fail_on_change && report_changed(&report) {
+                    exit = ExitCode::from(1);
+                }
             }
             if let Some(expected) = args.expected {
                 let matches = field(&report, "state") == expected;

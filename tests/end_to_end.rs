@@ -423,6 +423,81 @@ fn compare_detects_provenance_changes_even_if_the_state_is_unchanged() {
 }
 
 #[test]
+fn comparison_gate_keeps_reports_and_distinguishes_change_from_error() {
+    let fixture = Fixture::new();
+    let key = "FROM_DEFAULTS";
+    let changed = ["--compare-env-file", "flags-first.env"];
+    let changed_gate = ["--compare-env-file", "flags-first.env", "--fail-on-change"];
+    let same_gate = [
+        "--env-file",
+        "flags-first.env",
+        "--compare-env-file",
+        "flags-first.env",
+        "--fail-on-change",
+    ];
+    for format in ["text", "json"] {
+        let before = fixture.trace("app", key, &changed, format);
+        let gated = fixture.trace("app", key, &changed_gate, format);
+        let same = fixture.trace("app", key, &same_gate, format);
+        for output in [&before, &gated, &same] {
+            check_redacted(output);
+        }
+        assert_eq!(before.status.code(), Some(0));
+        assert_eq!(gated.status.code(), Some(1));
+        assert_eq!(same.status.code(), Some(0));
+        assert_eq!(gated.stdout, before.stdout);
+        let missing = fixture.trace(
+            "app",
+            key,
+            &["--compare-env-file", "absent.env", "--fail-on-change"],
+            format,
+        );
+        check_redacted(&missing);
+        assert_eq!(missing.status.code(), Some(2));
+    }
+    let state_changed = fixture.trace(
+        "app",
+        key,
+        &[
+            "--env-file",
+            "flags-first.env",
+            "--compare-env-file",
+            "flags-last.env",
+            "--fail-on-change",
+        ],
+        "json",
+    );
+    check_redacted(&state_changed);
+    assert_eq!(state_changed.status.code(), Some(1));
+}
+
+#[test]
+fn comparison_gate_rejects_single_trace_and_repeated_flag() {
+    let fixture = Fixture::new();
+    for options in [
+        vec!["--fail-on-change"],
+        vec![
+            "--compare-env-file",
+            "flags-first.env",
+            "--fail-on-change",
+            "--fail-on-change",
+        ],
+        vec![
+            "--compare-env-file",
+            "flags-first.env",
+            "--fail-on-change",
+            "--expect",
+            "nonempty",
+        ],
+    ] {
+        let output = fixture.trace("app", "FROM_DEFAULTS", &options, "json");
+        check_redacted(&output);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+    }
+}
+
+#[test]
 fn invalid_inputs_are_errors_not_secret_echoes() {
     let fixture = Fixture::new();
     fs::write(fixture.0.join("compose.yaml"),
