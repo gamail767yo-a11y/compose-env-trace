@@ -6,7 +6,7 @@
 
 **Find the line that made a Docker Compose environment variable empty, without printing its value.** Trace the winning assignment and the assignments it overrides, check expectations in CI, or compare redacted reports across machines. No containers start, and no Docker daemon is required.
 
-**[Try the no-install demo](https://gamail767yo-a11y.github.io/compose-env-trace/)** · **[Download v0.3.1 (Linux x86-64)](https://github.com/gamail767yo-a11y/compose-env-trace/releases/tag/v0.3.1)** · [Build from source](#quickstart-no-docker-needed)
+**[Try the no-install demo](https://gamail767yo-a11y.github.io/compose-env-trace/)** · **[Download v0.3.1 (Linux x86-64)](https://github.com/gamail767yo-a11y/compose-env-trace/releases/tag/v0.3.1)** · [**Windows x64 (CI candidate)**](#windows-x64-candidate-download-or-tested-source-build) · [Build from source](#quickstart-no-docker-needed)
 
 ## Use as a GitHub Action
 
@@ -92,7 +92,7 @@ if the application actually needs it; image defaults and runtime flags are not c
 
 ## Quickstart (no Docker needed)
 
-The latest published release is v0.3.1. Its prebuilt archive contains a Linux x86-64 CLI only. The development source version is 0.4.0 (unreleased); main-branch CI artifacts are candidate builds, not published releases. The Windows path-handling fix and [native Windows CI](https://github.com/gamail767yo-a11y/compose-env-trace/actions/runs/51568104037) landed on the development branch after the v0.3.1 tag; use the tested source revision in the Windows section below, not the published archive. The Homebrew formula remains pinned to v0.3.0.
+The latest published release is v0.3.1. Its prebuilt archive contains a Linux x86-64 CLI only. The development source version is 0.4.0 (unreleased); main-branch CI artifacts are candidate builds, not published releases. The Windows path-handling fix and [native Windows CI](https://github.com/gamail767yo-a11y/compose-env-trace/actions/runs/51568104037) landed on the development branch after the v0.3.1 tag; use the development CI candidate or tested source revision in the Windows section below, not the published archive. The Homebrew formula remains pinned to v0.3.0.
 
 **Homebrew (macOS and Linux):** Install the pinned v0.3.0 release from the [project's Homebrew tap](https://github.com/gamail767yo-a11y/homebrew-tap). The formula builds from source; the first installation may take a few minutes.
 
@@ -139,9 +139,54 @@ sha256sum -c SHA256SUMS && \
 
 This binary was built and smoke-tested on Ubuntu Linux x86-64. It reports version `0.3.1`; it is not a macOS, Windows, or ARM binary.
 
-### Windows x64: build the tested source snapshot
+### Windows x64: candidate download or tested source build
 
-Use Git and stable Rust installed with Rustup (the x86_64-pc-windows-msvc host and required MSVC build tools). In a new PowerShell window:
+There is no published stable Windows binary. Successful
+[Windows CI main-branch pushes](https://github.com/gamail767yo-a11y/compose-env-trace/actions/workflows/windows-ci.yml)
+with a completed upload step provide a native-tested development candidate.
+Sign in to GitHub, choose such a run and download the
+`compose-env-trace-windows-x86_64-<commit>` item in **Artifacts**.
+Downloads expire after 30 days; use the tested source build below if unavailable.
+
+First extract the outer GitHub Actions ZIP into a fresh directory. Open
+PowerShell in the directory containing the inner Windows ZIP and
+`SHA256SUMS`. Run this block together; `0.4.0` is the current development
+version, so adjust it to the candidate's filename if needed.
+
+```powershell
+$oldErrorActionPreference = $ErrorActionPreference
+try {
+    $ErrorActionPreference = 'Stop'
+    $version = '0.4.0'
+    $name = "compose-env-trace-$version-windows-x86_64"
+    $zip = "$name.zip"
+    $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ((Get-Content -LiteralPath 'SHA256SUMS' -Raw).Trim() -cne "$hash  $zip") {
+        throw 'Archive checksum mismatch'
+    }
+    if (Test-Path -LiteralPath 'cet-candidate') { throw 'Choose a fresh extraction directory' }
+    Expand-Archive -LiteralPath $zip -DestinationPath 'cet-candidate'
+    $root = (Resolve-Path -LiteralPath "cet-candidate/$name").Path
+    Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.txt')
+    $cli = Join-Path $root 'compose-env-trace.exe'
+    $reported = & $cli --version
+    if ($LASTEXITCODE -ne 0 -or $reported -ne "compose-env-trace $version") {
+        throw 'Version check failed'
+    }
+    Write-Host $reported
+    Set-Location -LiteralPath (Join-Path $root 'examples/empty-override')
+} finally {
+    $ErrorActionPreference = $oldErrorActionPreference
+}
+```
+
+The candidate contains its source revision, version, and build-run ID in
+`BUILD-INFO.txt`. After verification, use the shared synthetic example
+below without installing Rust or Docker.
+
+**Source-build fallback:** Use Git and stable Rust installed with Rustup (the
+x86_64-pc-windows-msvc host and required MSVC build tools). In a new PowerShell
+window:
 
 ```powershell
 git clone https://github.com/gamail767yo-a11y/compose-env-trace.git
@@ -150,6 +195,12 @@ git checkout --detach 87b473138d4b9bd8d77bffc6c187ea358442b5ab
 cargo +stable build --release --locked
 $cli = Join-Path (Get-Location) 'target/release/compose-env-trace.exe'
 Set-Location examples/empty-override
+```
+
+For either path, run the synthetic example from its `examples/empty-override`
+directory using the verified `$cli` path:
+
+```powershell
 $env:DB_HOST = $null
 & $cli web DB_HOST --env-file project.env
 & $cli web DB_HOST --env-file project-present.env
@@ -157,7 +208,7 @@ $env:DB_HOST = $null
 & $cli web DB_HOST --env-file project.env --expect nonempty
 ```
 
-The first tracing command reports empty and the second nonempty. The last two commands exit 0 and 1 respectively. These source-build and CLI checks passed in the linked Windows x64 CI, alongside 72 passing Rust tests. The GitHub Action and real Docker Compose parity suite remain verified on Linux; this is not Windows-specific Docker Compose parity or a downloadable Windows release. Use ordinary local-disk files, not UNC or device paths; mapped/remote volume handling is outside this verification.
+The first tracing command reports empty and the second nonempty. The last two commands exit 0 and 1 respectively. The extracted candidate is checked by its native Windows CI before upload. The pinned source-build and CLI checks passed in the earlier linked Windows x64 CI, alongside 72 passing Rust tests. The GitHub Action and real Docker Compose parity suite remain verified on Linux; this is not Windows-specific Docker Compose parity or a stable Windows release. Use ordinary local-disk files, not UNC or device paths; mapped/remote volume handling is outside this verification.
 
 **Supported scope:** explicitly ordered local Compose files, project and service env files, shell interpolation, and service `environment` assignments. It does not evaluate image `ENV`, runtime overrides, implicit Compose overlays, `include`, `extends`, or YAML reset/replacement tags. Reports omit values but can include filenames and variable names. See [Scope and privacy](#scope-and-privacy) before relying on results or sharing reports. Use `docker compose config` as the full Compose rendering reference.
 
