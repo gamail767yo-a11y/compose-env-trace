@@ -6,7 +6,7 @@
 
 **Find the line that made a Docker Compose environment variable empty, without printing its value.** Trace the winning assignment and the assignments it overrides, check expectations in CI, or compare redacted reports across machines. No containers start, and no Docker daemon is required.
 
-**[Try the no-install demo](https://gamail767yo-a11y.github.io/compose-env-trace/)** · **[Download published releases](https://github.com/gamail767yo-a11y/compose-env-trace/releases/latest)** · [**Windows x64 (CI candidate)**](#windows-x64-candidate-download-or-tested-source-build) · [Build from source](#quickstart-no-docker-needed)
+**[Try the no-install demo](https://gamail767yo-a11y.github.io/compose-env-trace/)** · **[Download v0.4.0 (Linux x86-64 / Windows x64)](https://github.com/gamail767yo-a11y/compose-env-trace/releases/tag/v0.4.0)** · [**Windows x64 quickstart**](#windows-x64-published-binary-or-tested-source-build) · [Build from source](#quickstart-no-docker-needed)
 
 ## Use as a GitHub Action
 
@@ -92,7 +92,7 @@ if the application actually needs it; image defaults and runtime flags are not c
 
 ## Quickstart (no Docker needed)
 
-The v0.3.1 release contains a prebuilt Linux x86-64 CLI only. This checkout has source version 0.4.0; consult [GitHub Releases](https://github.com/gamail767yo-a11y/compose-env-trace/releases) for actual published versions and platforms. The Windows path-handling fix and [native Windows CI](https://github.com/gamail767yo-a11y/compose-env-trace/actions/runs/51568104037) landed after the v0.3.1 tag. Main-branch CI artifacts and explicitly prepared release-ready CI payloads are not published releases by themselves. When a versioned release offers a matching platform archive and archive-specific checksum, follow the [binary distribution guide](docs/binary-distribution.md). The Homebrew formula remains pinned to v0.3.0.
+The [published v0.4.0 release](https://github.com/gamail767yo-a11y/compose-env-trace/releases/tag/v0.4.0) includes tested native Linux x86-64 and Windows x64 binary archives, each with a separate SHA-256 receipt. Download them anonymously using the versioned links below; no Rust or Docker installation is needed for the bundled examples. No prebuilt macOS or ARM binary is offered. Main-branch GitHub Actions artifacts remain separate development downloads. The Homebrew formula still builds the older v0.3.0 source release.
 
 **Homebrew (macOS and Linux):** Install the pinned v0.3.0 release from the [project's Homebrew tap](https://github.com/gamail767yo-a11y/homebrew-tap). The formula builds from source; the first installation may take a few minutes.
 
@@ -104,13 +104,13 @@ compose-env-trace --version
 Alternatively, on Linux with Git, Rust 1.85+ and Cargo, install the latest tagged CLI:
 
 ```sh
-cargo install --locked --git https://github.com/gamail767yo-a11y/compose-env-trace.git --tag v0.3.1
+cargo install --locked --git https://github.com/gamail767yo-a11y/compose-env-trace.git --tag v0.4.0
 ```
 
 To follow the complete synthetic example below, obtain the example files with a source checkout. Run these commands in a POSIX shell (skip the second installation if you already used the command above):
 
 ```sh
-git clone --branch v0.3.1 https://github.com/gamail767yo-a11y/compose-env-trace.git
+git clone --branch v0.4.0 https://github.com/gamail767yo-a11y/compose-env-trace.git
 cd compose-env-trace
 cargo install --locked --path .
 cd examples/empty-override
@@ -128,30 +128,26 @@ env -u DB_HOST compose-env-trace web DB_HOST --env-file project.env --expect non
 
 All demo files use dummy data. `cargo install` puts the executable in Cargo's bin directory (normally `~/.cargo/bin`); make sure it is on your PATH. To use the tool in your project, run `compose-env-trace SERVICE KEY -f compose.yaml` from your project's working directory.
 
-**Prebuilt Linux binary (x86-64 only):** The [v0.3.1 release](https://github.com/gamail767yo-a11y/compose-env-trace/releases/tag/v0.3.1) includes the tested [Linux x86-64 archive](https://github.com/gamail767yo-a11y/compose-env-trace/releases/download/v0.3.1/compose-env-trace-0.3.1-linux-x86_64.tar.gz) and its [SHA-256 checksum file](https://github.com/gamail767yo-a11y/compose-env-trace/releases/download/v0.3.1/SHA256SUMS). Download both files into the same directory and run:
+**Prebuilt Linux binary (x86-64 only):** Download the [v0.4.0 Linux archive](https://github.com/gamail767yo-a11y/compose-env-trace/releases/download/v0.4.0/compose-env-trace-0.4.0-linux-x86_64.tar.gz) and its [SHA-256 receipt](https://github.com/gamail767yo-a11y/compose-env-trace/releases/download/v0.4.0/compose-env-trace-0.4.0-linux-x86_64.tar.gz.sha256) into a fresh directory. Verify the selected archive's hash and filename before extraction:
 
 ```sh
-sha256sum -c SHA256SUMS && \
-  tar -xzf compose-env-trace-0.3.1-linux-x86_64.tar.gz && \
-  cd compose-env-trace-0.3.1-linux-x86_64 && \
-  ./compose-env-trace --version
+name=compose-env-trace-0.4.0-linux-x86_64
+archive="$name.tar.gz"
+actual=$(sha256sum -- "$archive") &&
+  expected=$(cat -- "$archive.sha256") &&
+  test "$actual" = "$expected" &&
+  test ! -e "$name" && test ! -L "$name" &&
+  tar -xzf "$archive" &&
+  "./$name/compose-env-trace" --version
 ```
 
-This binary was built and smoke-tested on Ubuntu Linux x86-64. It reports version `0.3.1`; it is not a macOS, Windows, or ARM binary.
+This binary was built, extracted and smoke-tested in [native Linux x86-64 CI](https://github.com/gamail767yo-a11y/compose-env-trace/actions/runs/53202542336). It reports version `0.4.0`; it is not a macOS, Windows, or ARM binary. Stop if verification fails. Follow the included README for the offline synthetic examples.
 
-### Windows x64: candidate download or tested source build
+### Windows x64: published binary or tested source build
 
-The v0.3.1 release has no Windows binary. A Windows ZIP is a public release asset only when it is present on its matching release page; otherwise use the tested CI candidate or source fallback. Successful
-[Windows CI main-branch pushes](https://github.com/gamail767yo-a11y/compose-env-trace/actions/workflows/windows-ci.yml)
-with a completed upload step provide a native-tested development candidate.
-Sign in to GitHub, choose such a run and download the
-`compose-env-trace-windows-x86_64-<commit>` item in **Artifacts**.
-Downloads expire after 30 days; use the tested source build below if unavailable.
+Download the [v0.4.0 Windows x64 ZIP](https://github.com/gamail767yo-a11y/compose-env-trace/releases/download/v0.4.0/compose-env-trace-0.4.0-windows-x86_64.zip) and its [SHA-256 receipt](https://github.com/gamail767yo-a11y/compose-env-trace/releases/download/v0.4.0/compose-env-trace-0.4.0-windows-x86_64.zip.sha256) into a fresh directory. These are public release assets, not the older expiring GitHub Actions downloads; no sign-in or outer ZIP extraction is needed.
 
-First extract the outer GitHub Actions ZIP into a fresh directory. Open
-PowerShell in the directory containing the inner Windows ZIP and
-`SHA256SUMS`. Run this block together; `0.4.0` is the current development
-version, so adjust it to the candidate's filename if needed.
+Open PowerShell in the directory containing both files. Run this block together to verify the selected ZIP before extraction:
 
 ```powershell
 $oldErrorActionPreference = $ErrorActionPreference
@@ -161,12 +157,12 @@ try {
     $name = "compose-env-trace-$version-windows-x86_64"
     $zip = "$name.zip"
     $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ((Get-Content -LiteralPath 'SHA256SUMS' -Raw).Trim() -cne "$hash  $zip") {
+    if ((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -cne "$hash  $zip") {
         throw 'Archive checksum mismatch'
     }
-    if (Test-Path -LiteralPath 'cet-candidate') { throw 'Choose a fresh extraction directory' }
-    Expand-Archive -LiteralPath $zip -DestinationPath 'cet-candidate'
-    $root = (Resolve-Path -LiteralPath "cet-candidate/$name").Path
+    if (Test-Path -LiteralPath 'cet-release') { throw 'Choose a fresh extraction directory' }
+    Expand-Archive -LiteralPath $zip -DestinationPath 'cet-release'
+    $root = (Resolve-Path -LiteralPath "cet-release/$name").Path
     Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.txt')
     $cli = Join-Path $root 'compose-env-trace.exe'
     $reported = & $cli --version
@@ -180,21 +176,27 @@ try {
 }
 ```
 
-The candidate contains its source revision, version, and build-run ID in
-`BUILD-INFO.txt`. After verification, use the shared synthetic example
-below without installing Rust or Docker.
+The published archive contains its source revision, version, and build-run ID
+in `BUILD-INFO.txt`. After verification, use the shared synthetic example
+below without installing Rust or Docker. The binary and its extracted
+package were verified in [native Windows x64 CI](https://github.com/gamail767yo-a11y/compose-env-trace/actions/runs/53202628384).
 
 **Source-build fallback:** Use Git and stable Rust installed with Rustup (the
 x86_64-pc-windows-msvc host and required MSVC build tools). In a new PowerShell
 window:
 
 ```powershell
-git clone https://github.com/gamail767yo-a11y/compose-env-trace.git
-Set-Location compose-env-trace
-git checkout --detach 87b473138d4b9bd8d77bffc6c187ea358442b5ab
+git clone --branch v0.4.0 https://github.com/gamail767yo-a11y/compose-env-trace.git
+if ($LASTEXITCODE -ne 0) { throw 'Clone failed' }
+Set-Location -LiteralPath 'compose-env-trace' -ErrorAction Stop
+$actual = (git rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or $actual -cne 'ebbdbd8c9e2e9099bb55dd48c2fe6c6e0f4bb7c1') { throw 'Unexpected source revision' }
 cargo +stable build --release --locked
+if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 $cli = Join-Path (Get-Location) 'target/release/compose-env-trace.exe'
-Set-Location examples/empty-override
+$reported = & $cli --version
+if ($LASTEXITCODE -ne 0 -or $reported -ne 'compose-env-trace 0.4.0') { throw 'Version check failed' }
+Set-Location -LiteralPath 'examples/empty-override' -ErrorAction Stop
 ```
 
 For either path, run the synthetic example from its `examples/empty-override`
@@ -208,7 +210,7 @@ $env:DB_HOST = $null
 & $cli web DB_HOST --env-file project.env --expect nonempty
 ```
 
-The first tracing command reports empty and the second nonempty. The last two commands exit 0 and 1 respectively. The extracted candidate is checked by its native Windows CI before upload. The pinned source-build and CLI checks passed in the earlier linked Windows x64 CI, alongside 72 passing Rust tests. The GitHub Action and real Docker Compose parity suite remain verified on Linux; this is not Windows-specific Docker Compose parity. CI candidates are not stable releases. Use ordinary local-disk files, not UNC or device paths; mapped/remote volume handling is outside this verification.
+The first tracing command reports empty and the second nonempty. The last two commands exit 0 and 1 respectively. The published release's pinned source build and extracted CLI checks passed in the linked native Windows x64 CI, alongside 75 passing Rust tests. The GitHub Action and real Docker Compose parity suite remain verified on Linux; this is not Windows-specific Docker Compose parity. Use ordinary local-disk files, not UNC or device paths; mapped/remote volume handling is outside this verification.
 
 **Supported scope:** explicitly ordered local Compose files, project and service env files, shell interpolation, and service `environment` assignments. It does not evaluate image `ENV`, runtime overrides, implicit Compose overlays, `include`, `extends`, or YAML reset/replacement tags. Reports omit values but can include filenames and variable names. See [Scope and privacy](#scope-and-privacy) before relying on results or sharing reports. Use `docker compose config` as the full Compose rendering reference.
 
@@ -243,10 +245,10 @@ In this example the final state changes from **empty** to **nonempty**. The serv
 
 The left side uses the ordered `--env-file` arguments (or the project's default `.env` when none are supplied). The right side uses only the ordered `--compare-env-file` arguments. A shell variable can take precedence on both sides; `env -u DB_HOST` deliberately removes it from this example.
 
-On the development branch, comparison also accepts `--fail-on-change` to
+Starting in v0.4.0, comparison also accepts `--fail-on-change` to
 gate differences in the recorded state or source metadata directly, without
 writing separate snapshots. See [gate a comparison](docs/compare-gate.md).
-This additional flag is not part of the published v0.3.1 archive.
+This additional flag is not part of the earlier v0.3.1 archive.
 
 ## Gate a single key in CI
 
