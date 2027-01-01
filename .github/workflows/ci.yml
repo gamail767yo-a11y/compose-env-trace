@@ -1,5 +1,17 @@
 name: Verify
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: Exact source version to prepare (no publication)
+        required: true
+        type: string
+      source_commit:
+        description: Exact 40-character main commit to prepare
+        required: true
+        type: string
 permissions:
   contents: read
 
@@ -8,10 +20,22 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CET_REQUIRE_DOCKER_COMPOSE: "1"
+      CET_EXPECTED_RELEASE_VERSION: ${{ inputs.release_version }}
+      CET_EXPECTED_SOURCE_COMMIT: ${{ inputs.source_commit }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Validate explicitly requested release preparation
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$CET_EXPECTED_RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$CET_EXPECTED_SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          test "$GITHUB_SHA" = "$CET_EXPECTED_SOURCE_COMMIT"
+          test "$(git rev-parse HEAD)" = "$CET_EXPECTED_SOURCE_COMMIT"
       - name: Install stable Rust and checks
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
       - name: Require real Compose for the parity suite
@@ -56,56 +80,33 @@ jobs:
           status=0
           env -u DB_HOST "$cli" web DB_HOST --env-file project.env --expect nonempty >/dev/null 2>&1 || status=$?
           test "$status" -eq 1
-      - name: Package and verify the tested Linux x86_64 CLI
+      - name: Package and verify both native Linux distribution modes
         shell: bash
         run: |
           set -euo pipefail
-          test "$(uname -m)" = x86_64
-          version=$(target/release/compose-env-trace --version | awk '{print $2}')
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          mkdir -p release
-          stage=$(mktemp -d)
-          trap 'rm -rf "$stage"' EXIT
-          name="compose-env-trace-$version-linux-x86_64"
-          mkdir "$stage/$name"
-          install -m 0755 target/release/compose-env-trace "$stage/$name/"
-          cp LICENSE README.md CHANGELOG.md "$stage/$name/"
-          cp -r examples schemas "$stage/$name/"
-          mkdir "$stage/$name/docs"
-          cp docs/compare-gate.md docs/json-contracts.md docs/field-note.md \
-            docs/compare-debugging.md docs/docker-compose-empty-shell-variable.md "$stage/$name/docs/"
-          printf 'Development CI artifact (not a published release)\nSource version: %s\nBuild checkout: %s\nCI run: %s\n' \
-            "$version" "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$stage/$name/BUILD-INFO.txt"
-          tar -C "$stage" -czf "release/$name.tar.gz" "$name"
-          (cd release && sha256sum "$name.tar.gz" > SHA256SUMS && sha256sum -c SHA256SUMS)
-          mkdir "$stage/extracted"
-          tar -C "$stage/extracted" -xzf "release/$name.tar.gz"
-          extracted="$stage/extracted/$name"
-          cli="$extracted/compose-env-trace"
-          test "$( "$cli" --version )" = "compose-env-trace $version"
-          "$cli" --help | grep -F -- '--fail-on-change'
-          test -f "$extracted/docs/compare-gate.md"
-          test -f "$extracted/schemas/policy-v1.schema.json"
-          cd "$extracted/examples/empty-override"
-          env -u DB_HOST "$cli" web DB_HOST --env-file project.env \
-            --compare-env-file project-present.env --format json > "$stage/ungated.json"
-          status=0
-          env -u DB_HOST "$cli" web DB_HOST --env-file project.env \
-            --compare-env-file project-present.env --format json --fail-on-change > "$stage/gated.json" || status=$?
-          test "$status" -eq 1
-          cmp "$stage/ungated.json" "$stage/gated.json"
-          if grep -Eq 'demo-host|demo-database' "$stage/gated.json"; then
-            echo "Synthetic value appeared in a redacted report" >&2
-            exit 1
+          python3 -B -m unittest discover -s scripts -p 'test_package_windows.py' -v
+          version=$(cargo +stable metadata --locked --no-deps --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "compose-env-trace"))')
+          revision=$(git rev-parse HEAD)
+          test "$revision" = "$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            test "$version" = "$CET_EXPECTED_RELEASE_VERSION"
           fi
-          env -u DB_HOST "$cli" web DB_HOST --env-file project-present.env \
-            --compare-env-file project-present.env --fail-on-change >/dev/null
-          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["before"]["state"] == "empty" and r["after"]["state"] == "nonempty" and r["changes"]["state"] is True' "$stage/gated.json"
+          cli="$GITHUB_WORKSPACE/target/release/compose-env-trace"
+          bash scripts/package_linux.sh development "$cli" "$GITHUB_WORKSPACE/release" "$version" "$revision" "$GITHUB_RUN_ID"
+          bash scripts/package_linux.sh release "$cli" "$RUNNER_TEMP/cet-linux-release-ready" "$version" "$revision" "$GITHUB_RUN_ID"
       - name: Upload the tested CI artifact (not a formal release)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: compose-env-trace-linux-x86_64-${{ github.sha }}
           path: release/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload explicitly requested Linux release-ready CI payload (not publication)
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compose-env-trace-release-ready-linux-x86_64-${{ github.sha }}
+          path: ${{ runner.temp }}/cet-linux-release-ready/
           if-no-files-found: error
           retention-days: 30

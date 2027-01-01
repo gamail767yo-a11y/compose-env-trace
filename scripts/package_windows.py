@@ -1,40 +1,14 @@
-"""Package an already-built native Windows x64 CLI as a development CI ZIP."""
+"""Package an already-built native Windows x64 CLI as a development or release-mode ZIP."""
 
 import argparse
 import hashlib
 from pathlib import Path
-import re
 import struct
 import zipfile
 
+from package_common import MODES, build_info, checksum_filename, public_sources
 
 BINARY_NAME = "compose-env-trace.exe"
-# Deliberately use the same public fixture/docs inventory as the Linux archive.
-# Do not archive arbitrary checkout files or user .env files.
-PUBLIC_FILES = (
-    "LICENSE",
-    "README.md",
-    "CHANGELOG.md",
-    "docs/compare-gate.md",
-    "docs/json-contracts.md",
-    "docs/field-note.md",
-    "docs/compare-debugging.md",
-    "docs/docker-compose-empty-shell-variable.md",
-    "examples/compose-overlays/base.env",
-    "examples/compose-overlays/ci.env",
-    "examples/compose-overlays/compose.yaml",
-    "examples/compose-overlays/overrides/compose.ci.yaml",
-    "examples/compose-overlays/policy.json",
-    "examples/empty-override/after.json",
-    "examples/empty-override/before.json",
-    "examples/empty-override/compose.yaml",
-    "examples/empty-override/policy.json",
-    "examples/empty-override/project-present.env",
-    "examples/empty-override/project.env",
-    "examples/empty-override/service.env",
-    "schemas/policy-v1.schema.json",
-    "schemas/snapshot-v1.schema.json",
-)
 
 
 def sha256(path: Path) -> str:
@@ -59,40 +33,25 @@ def require_x64_pe(path: Path) -> None:
 
 
 def package_windows(
-    binary: Path, repo: Path, output: Path, version: str, revision: str, run_id: str
+    binary: Path, repo: Path, output: Path, version: str, revision: str, run_id: str,
+    mode: str = "development",
 ) -> Path:
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
-        raise ValueError("Expected a numeric version")
-    if not re.fullmatch(r"[0-9a-f]{40}", revision):
-        raise ValueError("Expected the exact 40-character Git commit SHA")
-    if not re.fullmatch(r"[0-9]+", run_id):
-        raise ValueError("Expected numeric CI run ID")
+    info = build_info(version, revision, run_id, mode)
     if binary.name != BINARY_NAME:
         raise ValueError(f"Expected a built {BINARY_NAME}")
-
-    repo = repo.resolve(strict=True)
-    sources = {BINARY_NAME: binary, **{name: repo / name for name in PUBLIC_FILES}}
-    for name, source in sources.items():
-        if not source.is_file() or source.is_symlink():
-            raise ValueError(f"Missing or non-regular package input: {name}")
-        if name != BINARY_NAME and not source.resolve().is_relative_to(repo):
-            raise ValueError(f"Package input is outside checkout: {name}")
+    if not binary.is_file() or binary.is_symlink():
+        raise ValueError(f"Missing or non-regular package input: {BINARY_NAME}")
+    sources = {BINARY_NAME: binary, **public_sources(repo, mode)}
     require_x64_pe(binary)
 
     # Do not replace a previous archive or other contents of an existing folder.
     output.mkdir(parents=True, exist_ok=False)
     name = f"compose-env-trace-{version}-windows-x86_64"
     archive = output / f"{name}.zip"
-    build_info = (
-        "Development CI artifact (not a published release)\n"
-        f"Source version: {version}\n"
-        f"Build checkout: {revision}\n"
-        f"CI run: {run_id}\n"
-    )
     with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as package:
         for member, source in sources.items():
             package.write(source, arcname=f"{name}/{member}")
-        package.writestr(f"{name}/BUILD-INFO.txt", build_info)
+        package.writestr(f"{name}/BUILD-INFO.txt", info)
 
     # Test the actual archive inventory and bytes before writing its checksum.
     with zipfile.ZipFile(archive) as package:
@@ -103,10 +62,10 @@ def package_windows(
         for member, source in sources.items():
             if package.read(f"{name}/{member}") != source.read_bytes():
                 raise ValueError(f"Windows package changed {member}")
-        if package.read(f"{name}/BUILD-INFO.txt") != build_info.encode("utf-8"):
+        if package.read(f"{name}/BUILD-INFO.txt") != info:
             raise ValueError("Windows build metadata verification failed")
 
-    with (output / "SHA256SUMS").open("x", encoding="ascii", newline="\n") as receipt:
+    with (output / checksum_filename(archive.name, mode)).open("x", encoding="ascii", newline="\n") as receipt:
         receipt.write(f"{sha256(archive)}  {archive.name}\n")
     return archive
 
@@ -118,10 +77,11 @@ def main() -> None:
     parser.add_argument("version")
     parser.add_argument("revision")
     parser.add_argument("run_id")
+    parser.add_argument("--mode", choices=MODES, default="development")
     args = parser.parse_args()
     archive = package_windows(
         args.binary, Path(__file__).resolve().parents[1], args.output,
-        args.version, args.revision, args.run_id,
+        args.version, args.revision, args.run_id, args.mode,
     )
     print(f"Verified archive: {archive.name}")
 

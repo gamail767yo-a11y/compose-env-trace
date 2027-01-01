@@ -1,12 +1,14 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+Source changes are listed below; [GitHub Releases](https://github.com/gamail767yo-a11y/compose-env-trace/releases) records publication status.
+
+## 0.4.0
 
 - Add an opt-in `--fail-on-change` exit gate to inline comparisons of explicitly chosen interpolation files. It uses the same recorded state/source-metadata change predicate as offline diff; outputs remain unchanged and values are not compared.
-- Fix handling of native local Windows path forms and exercise the CLI in native Windows x64 CI. This does not establish Windows-specific Docker Compose parity, remote paths, or a downloadable Windows binary.
+- Fix handling of native local Windows path forms and exercise the CLI in native Windows x64 CI. This does not establish Windows-specific Docker Compose parity or remote path support.
 - Publish policy and single-trace v1 JSON Schemas in the source tree, documenting the accepted shapes and compatibility limits.
 - Add an end-to-end regression test for dotenv and service env-file provenance, including isolated shell inputs.
-- Verify the Linux x86-64 candidate archive after extraction and include the comparison and JSON-contract documentation. CI artifacts are development builds, not published releases.
+- Verify extracted Linux x86-64 and native Windows x64 archives, including comparison and JSON contracts. Separate explicitly requested release-mode CI payloads from development artifacts; neither is a published release by itself.
 
 ## 0.3.1
 
