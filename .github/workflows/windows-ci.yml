@@ -55,3 +55,66 @@ jobs:
           & $cli web DB_HOST --env-file project-present.env --compare-env-file project-present.env --fail-on-change
           if ($LASTEXITCODE -ne 0) { exit 1 }
           exit 0
+      - name: Package and test the extracted Windows x64 development candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -B -m unittest discover -s scripts -p 'test_package_windows.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Package checks failed' }
+          $revision = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot identify exact source revision' }
+          $cli = Join-Path $env:GITHUB_WORKSPACE 'target/release/compose-env-trace.exe'
+          $metadata = cargo +stable metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot identify source version' }
+          $version = ($metadata.packages | Where-Object name -eq 'compose-env-trace').version
+          $dist = Join-Path $env:RUNNER_TEMP 'cet-windows-dist'
+          python -B scripts/package_windows.py $cli $dist $version $revision $env:GITHUB_RUN_ID
+          if ($LASTEXITCODE -ne 0) { throw 'Package creation failed' }
+          $name = "compose-env-trace-$version-windows-x86_64"
+          $archive = Join-Path $dist "$name.zip"
+          $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          $manifest = (Get-Content -LiteralPath (Join-Path $dist 'SHA256SUMS') -Raw).Trim()
+          if ($manifest -cne "$hash  $name.zip") { throw 'Archive checksum mismatch' }
+          $extract = Join-Path $env:RUNNER_TEMP 'cet-verified-windows-package'
+          if (Test-Path -LiteralPath $extract) { throw 'Extraction destination already exists' }
+          Expand-Archive -LiteralPath $archive -DestinationPath $extract
+          $root = Join-Path $extract $name
+          $packageCli = Join-Path $root 'compose-env-trace.exe'
+          if ((Get-FileHash -LiteralPath $packageCli -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $cli -Algorithm SHA256).Hash) { throw 'Extracted executable changed' }
+          $reported = & $packageCli --version
+          if ($LASTEXITCODE -ne 0 -or $reported -ne "compose-env-trace $version") { throw 'Extracted executable version mismatch' }
+          $help = & $packageCli --help
+          if ($LASTEXITCODE -ne 0 -or ($help -join "`n") -notmatch '--fail-on-change') { throw 'Extracted executable help mismatch' }
+          if (-not (Test-Path -LiteralPath (Join-Path $root 'docs/compare-gate.md') -PathType Leaf)) { throw 'Missing packaged documentation' }
+          if (-not (Test-Path -LiteralPath (Join-Path $root 'schemas/policy-v1.schema.json') -PathType Leaf)) { throw 'Missing packaged schema' }
+          $env:DB_HOST = $null
+          Set-Location (Join-Path $root 'examples/empty-override')
+          $before = & $packageCli web DB_HOST --env-file project.env
+          if ($LASTEXITCODE -ne 0 -or $before -notcontains 'web.DB_HOST: empty') { throw 'Packaged empty example mismatch' }
+          $after = & $packageCli web DB_HOST --env-file project-present.env
+          if ($LASTEXITCODE -ne 0 -or $after -notcontains 'web.DB_HOST: nonempty') { throw 'Packaged nonempty example mismatch' }
+          if (($before + $after) -match 'demo-host|demo-database') { throw 'Dummy value leaked' }
+          & $packageCli web DB_HOST --env-file project-present.env --expect nonempty
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged passing expectation mismatch' }
+          & $packageCli web DB_HOST --env-file project.env --expect nonempty
+          if ($LASTEXITCODE -ne 1) { throw 'Packaged failing expectation mismatch' }
+          $ungated = & $packageCli web DB_HOST --env-file project.env --compare-env-file project-present.env --format json
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged ungated comparison failed' }
+          $gated = & $packageCli web DB_HOST --env-file project.env --compare-env-file project-present.env --format json --fail-on-change
+          if ($LASTEXITCODE -ne 1 -or ($gated -join "`n") -cne ($ungated -join "`n")) { throw 'Packaged comparison gate changed the report or exit code' }
+          if (($gated -join "`n") -match 'demo-host|demo-database') { throw 'Dummy value leaked' }
+          $report = ($gated -join "`n") | ConvertFrom-Json
+          if ($report.before.state -ne 'empty' -or $report.after.state -ne 'nonempty' -or $report.changes.state -ne $true) { throw 'Packaged comparison receipt mismatch' }
+          & $packageCli web DB_HOST --env-file project-present.env --compare-env-file project-present.env --fail-on-change
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged unchanged comparison failed' }
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $hash) { throw 'Windows archive changed' }
+          Write-Host "Verified native extracted Windows candidate $name.zip SHA256 $hash"
+          exit 0
+      - name: Upload the tested Windows CI artifact (not a formal release)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compose-env-trace-windows-x86_64-${{ github.sha }}
+          path: ${{ runner.temp }}/cet-windows-dist/
+          if-no-files-found: error
+          retention-days: 30
