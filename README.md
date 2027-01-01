@@ -6,7 +6,7 @@
 
 **Find the line that made a Docker Compose environment variable empty, without printing its value.** Trace the winning assignment and the assignments it overrides, check expectations in CI, or compare redacted reports across machines. No containers start, and no Docker daemon is required.
 
-**[Try the no-install demo](https://gamail767yo-a11y.github.io/compose-env-trace/)** · **[Download v0.3.1 (Linux x86-64)](https://github.com/gamail767yo-a11y/compose-env-trace/releases/tag/v0.3.1)** · [**Windows x64 (CI candidate)**](#windows-x64-candidate-download-or-tested-source-build) · [Build from source](#quickstart-no-docker-needed)
+**[Try the no-install demo](https://gamail767yo-a11y.github.io/compose-env-trace/)** · **[Download published releases](https://github.com/gamail767yo-a11y/compose-env-trace/releases/latest)** · [**Windows x64 (CI candidate)**](#windows-x64-candidate-download-or-tested-source-build) · [Build from source](#quickstart-no-docker-needed)
 
 ## Use as a GitHub Action
 
@@ -92,7 +92,7 @@ if the application actually needs it; image defaults and runtime flags are not c
 
 ## Quickstart (no Docker needed)
 
-The latest published release is v0.3.1. Its prebuilt archive contains a Linux x86-64 CLI only. The development source version is 0.4.0 (unreleased); main-branch CI artifacts are candidate builds, not published releases. The Windows path-handling fix and [native Windows CI](https://github.com/gamail767yo-a11y/compose-env-trace/actions/runs/51568104037) landed on the development branch after the v0.3.1 tag; use the development CI candidate or tested source revision in the Windows section below, not the published archive. The Homebrew formula remains pinned to v0.3.0.
+The v0.3.1 release contains a prebuilt Linux x86-64 CLI only. This checkout has source version 0.4.0; consult [GitHub Releases](https://github.com/gamail767yo-a11y/compose-env-trace/releases) for actual published versions and platforms. The Windows path-handling fix and [native Windows CI](https://github.com/gamail767yo-a11y/compose-env-trace/actions/runs/51568104037) landed after the v0.3.1 tag. Main-branch CI artifacts and explicitly prepared release-ready CI payloads are not published releases by themselves. When a versioned release offers a matching platform archive and archive-specific checksum, follow the [binary distribution guide](docs/binary-distribution.md). The Homebrew formula remains pinned to v0.3.0.
 
 **Homebrew (macOS and Linux):** Install the pinned v0.3.0 release from the [project's Homebrew tap](https://github.com/gamail767yo-a11y/homebrew-tap). The formula builds from source; the first installation may take a few minutes.
 
@@ -141,7 +141,7 @@ This binary was built and smoke-tested on Ubuntu Linux x86-64. It reports versio
 
 ### Windows x64: candidate download or tested source build
 
-There is no published stable Windows binary. Successful
+The v0.3.1 release has no Windows binary. A Windows ZIP is a public release asset only when it is present on its matching release page; otherwise use the tested CI candidate or source fallback. Successful
 [Windows CI main-branch pushes](https://github.com/gamail767yo-a11y/compose-env-trace/actions/workflows/windows-ci.yml)
 with a completed upload step provide a native-tested development candidate.
 Sign in to GitHub, choose such a run and download the
@@ -208,7 +208,7 @@ $env:DB_HOST = $null
 & $cli web DB_HOST --env-file project.env --expect nonempty
 ```
 
-The first tracing command reports empty and the second nonempty. The last two commands exit 0 and 1 respectively. The extracted candidate is checked by its native Windows CI before upload. The pinned source-build and CLI checks passed in the earlier linked Windows x64 CI, alongside 72 passing Rust tests. The GitHub Action and real Docker Compose parity suite remain verified on Linux; this is not Windows-specific Docker Compose parity or a stable Windows release. Use ordinary local-disk files, not UNC or device paths; mapped/remote volume handling is outside this verification.
+The first tracing command reports empty and the second nonempty. The last two commands exit 0 and 1 respectively. The extracted candidate is checked by its native Windows CI before upload. The pinned source-build and CLI checks passed in the earlier linked Windows x64 CI, alongside 72 passing Rust tests. The GitHub Action and real Docker Compose parity suite remain verified on Linux; this is not Windows-specific Docker Compose parity. CI candidates are not stable releases. Use ordinary local-disk files, not UNC or device paths; mapped/remote volume handling is outside this verification.
 
 **Supported scope:** explicitly ordered local Compose files, project and service env files, shell interpolation, and service `environment` assignments. It does not evaluate image `ENV`, runtime overrides, implicit Compose overlays, `include`, `extends`, or YAML reset/replacement tags. Reports omit values but can include filenames and variable names. See [Scope and privacy](#scope-and-privacy) before relying on results or sharing reports. Use `docker compose config` as the full Compose rendering reference.
 
@@ -338,3 +338,5 @@ The report omits values, **not metadata**: service names, variable names, filena
 ## Contribute
 
 A small synthetic Compose file that behaves differently under Docker is a useful bug report. See [CONTRIBUTING.md](CONTRIBUTING.md) for the test commands and [ROADMAP.md](ROADMAP.md) for three scoped issues, or [CHANGELOG.md](CHANGELOG.md) for release notes. Released under the [MIT license](LICENSE).
+
+For maintainers, see [native release preparation](docs/RELEASING.md), which never publishes automatically.
